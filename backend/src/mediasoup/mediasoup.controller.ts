@@ -1,4 +1,4 @@
-import { Controller,Delete,Get,Param,ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { MediasoupService } from './mediasoup.service.js';
 
 @Controller('mediasoup')
