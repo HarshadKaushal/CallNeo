@@ -12,23 +12,36 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { MediasoupService } from '../mediasoup/mediasoup.service.js';
 import { RoomService } from '../Rooms/room.service.js';
+import { CORS_ORIGINS, errorMessage, validationPipeOptions } from '../common/http.config.js';
 import { JoinCallDto } from './dto/join-call.dto.js';
 import { ConnectTransportDto, ConsumeDto, CreateTransportDto, ProduceDto, ResumeConsumerDto } from './dto/media.dto.js';
 import { ChatMessageDto } from './dto/chat-message.dto.js';
-//this function basically catches the error from the server that the browser expects to see
-//if we dont catch the error it will propogate to the WsException handling.
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong';
+
+//every handler replies through the socket ack as { ok: true, ...data } or { ok: false, error }
+//if we dont catch the error it will propogate to the WsException handling and the browser never gets a reply.
+async function respond<T extends object>(work: () => Promise<T> | T) {
+  try {
+    return { ok: true as const, ...(await work()) };
+  } catch (error) {
+    return { ok: false as const, error: errorMessage(error) };
+  }
+}
+
+//the roomId is saved on the socket when joined, the browser never sends the roomid again
+function requireRoom(socket: Socket): string {
+  const roomId: string | undefined = socket.data.roomId;
+  if (!roomId) {
+    throw new Error('Join a room first');
+  }
+  return roomId;
 }
 
 @WebSocketGateway({
-  cors: { origin: ['http://localhost:3000'] },
+  cors: { origin: CORS_ORIGINS },
 })
 @UsePipes(
   new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
+    ...validationPipeOptions,
     exceptionFactory: (errors) =>
       new WsException({
         status: 'error',
@@ -49,40 +62,41 @@ export class CallGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   handleConnection(socket: Socket) {
     this.logger.log(`socket ${socket.id} connected`);
-  } // there is where jwt will be checked later 
+  } // there is where jwt will be checked later
 
   @SubscribeMessage('join')
-  async join(@ConnectedSocket() socket: Socket, @MessageBody() body: JoinCallDto) {
-    if (socket.data.roomId) {
-      return { ok: false, error: 'This connection is already in a room' };
-    }
+  join(@ConnectedSocket() socket: Socket, @MessageBody() body: JoinCallDto) {
+    return respond(async () => {
+      if (socket.data.roomId) {
+        throw new Error('This connection is already in a room');
+      }
 
-    const allowed = await this.rooms.isParticipant(body.roomId, body.userId);
-    if (!allowed) {
-      return { ok: false, error: 'You are not a participant of this room' };
-    }
+      const allowed = await this.rooms.isParticipant(body.roomId, body.userId);
+      if (!allowed) {
+        throw new Error('You are not a participant of this room');
+      }
 
-    const router = await this.mediasoup.getOrCreateRouter(body.roomId);
+      const router = await this.mediasoup.getOrCreateRouter(body.roomId);
 
-    socket.data.roomId = body.roomId;
-    socket.data.userId = body.userId;
-    socket.data.userName = body.userName
+      socket.data.roomId = body.roomId;
+      socket.data.userId = body.userId;
+      socket.data.userName = body.userName;
 
-    const others = await this.server.in(body.roomId).fetchSockets();
-    await socket.join(body.roomId);
+      const others = await this.server.in(body.roomId).fetchSockets();
+      await socket.join(body.roomId);
 
-    socket.to(body.roomId).emit('peer-joined', {
-      socketId: socket.id,
-      userId: body.userId,
+      socket.to(body.roomId).emit('peer-joined', {
+        socketId: socket.id,
+        userId: body.userId,
+      });
+      this.logger.log(`user ${body.userId} joined room ${body.roomId} (socket ${socket.id})`);
+
+      return {
+        rtpCapabilities: router.rtpCapabilities,
+        peers: others.map((peer) => ({ socketId: peer.id, userId: peer.data.userId })),
+        producers: this.mediasoup.getProducers(body.roomId, socket.id),
+      };
     });
-    this.logger.log(`user ${body.userId} joined room ${body.roomId} (socket ${socket.id})`);
-
-    return {
-      ok: true,
-      rtpCapabilities: router.rtpCapabilities,
-      peers: others.map((peer) => ({ socketId: peer.id, userId: peer.data.userId })),
-      producers: this.mediasoup.getProducers(body.roomId,socket.id),
-    };
   }
 
   @SubscribeMessage('leave')
@@ -118,44 +132,32 @@ export class CallGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('create-transport')
-  async createTransport(@ConnectedSocket() socket: Socket, @MessageBody() body: CreateTransportDto) {
-    const roomId: string | undefined = socket.data.roomId;//saved when joined, the browser never sends the roomid again saved by the server only
-    if (!roomId) {
-      return { ok: false, error: 'Join a room first' }
-    }
-    try {
+  createTransport(@ConnectedSocket() socket: Socket, @MessageBody() body: CreateTransportDto) {
+    return respond(async () => {
+      const roomId = requireRoom(socket);
       const transport = await this.mediasoup.createWebRtcTransport(roomId, socket.id, body.direction);
       //the 4 things mediasoup-client needs to build its side.
       return {
-        ok: true,
         id: transport.id,
         iceParameters: transport.iceParameters,
         iceCandidates: transport.iceCandidates,
         dtlsParameters: transport.dtlsParameters,
       };
-    }
-    catch (error) {
-      return { ok: false, error: errorMessage(error) };
-    }
+    });
   }
 
   @SubscribeMessage('connect-transport')
-  async connectTransport(@ConnectedSocket() socket: Socket, @MessageBody() body: ConnectTransportDto) {
-    try {
+  connectTransport(@ConnectedSocket() socket: Socket, @MessageBody() body: ConnectTransportDto) {
+    return respond(async () => {
       await this.mediasoup.connectTransport(socket.id, body.transportId, body.dtlsParameters);
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, error: errorMessage(error) };
-    }
+      return {};
+    });
   }
 
   @SubscribeMessage('produce')
-  async produce(@ConnectedSocket() socket: Socket, @MessageBody() body: ProduceDto) {
-    const roomId: string | undefined = socket.data.roomId;
-    if (!roomId) {
-      return { ok: false, error: 'Join a room first' }
-    }
-    try {
+  produce(@ConnectedSocket() socket: Socket, @MessageBody() body: ProduceDto) {
+    return respond(async () => {
+      const roomId = requireRoom(socket);
       const producer = await this.mediasoup.produce(socket.id, body.transportId, body.kind, body.rtpParameters);
       socket.to(roomId).emit('new-producer', {
         producerId: producer.id,
@@ -164,74 +166,58 @@ export class CallGateway implements OnGatewayConnection, OnGatewayDisconnect {
         kind: producer.kind,
       });
 
-      return { ok: true, id: producer.id };
-    } catch (error) {
-      return { ok: false, error: errorMessage(error) };
-    }
+      return { id: producer.id };
+    });
   }
 
   @SubscribeMessage('consume')
-  async consume(@ConnectedSocket() socket: Socket, @MessageBody() body: ConsumeDto) {
-    const roomId: string | undefined = socket.data.roomId;
-    if (!roomId) {
-      return { ok: false, error: 'Join a room first' }
-    }
-    try {
+  consume(@ConnectedSocket() socket: Socket, @MessageBody() body: ConsumeDto) {
+    return respond(async () => {
+      requireRoom(socket);
       const consumer = await this.mediasoup.consume(socket.id, body.transportId, body.producerId, body.rtpCapabilities);
-      function handleProducerClose() {
-        const data = {
+      consumer.on('producerclose', () => {
+        socket.emit('consumer-closed', {
           consumerId: consumer.id,
           producerId: consumer.producerId,
-        };
-
-        socket.emit('consumer-closed', data);
-      }
-      consumer.on('producerclose', handleProducerClose);
+        });
+      });
 
       return {
-        ok: true,
         id: consumer.id,
         producerId: consumer.producerId,
         kind: consumer.kind,
         rtpParameters: consumer.rtpParameters,
-      }
-    }
-    catch (error) {
-      return {ok:false, error: errorMessage(error)};
-    }
+      };
+    });
   }
 
   @SubscribeMessage('resume-consumer')
-  async resumeConsumer(@ConnectedSocket() socket: Socket, @MessageBody() Body: ResumeConsumerDto) {
-    try{
-      await this.mediasoup.resumeConsumer(socket.id,Body.consumerId);
-      return {ok:true};
-    }
-    catch(error){
-      return {ok:false,error: errorMessage(error)};
-    }
+  resumeConsumer(@ConnectedSocket() socket: Socket, @MessageBody() body: ResumeConsumerDto) {
+    return respond(async () => {
+      await this.mediasoup.resumeConsumer(socket.id, body.consumerId);
+      return {};
+    });
   }
 
   @SubscribeMessage('chat-message')
-  async chatMessage(@ConnectedSocket() socket: Socket, @MessageBody() body: ChatMessageDto){
-    const roomId: string | undefined = socket.data.roomId;
-    if(!roomId){
-      return {ok:false,error:'Join a room first'};
-    }
-    const text = body.text.trim();
-    if(!text){
-      return {ok:false, error:'Message is empty'};
-    }
+  chatMessage(@ConnectedSocket() socket: Socket, @MessageBody() body: ChatMessageDto) {
+    return respond(() => {
+      const roomId = requireRoom(socket);
+      const text = body.text.trim();
+      if (!text) {
+        throw new Error('Message is empty');
+      }
 
-    const message = {
-      id: crypto.randomUUID(),
-      text,
-      userId: socket.data.userId,
-      userName: (socket.data.userName) || 'Unknown',
-      sentAt: new Date().toISOString(),
-    };
+      const message = {
+        id: crypto.randomUUID(),
+        text,
+        userId: socket.data.userId,
+        userName: socket.data.userName || 'Unknown',
+        sentAt: new Date().toISOString(),
+      };
 
-    this.server.to(roomId).emit('chat-message',message);
-    return {ok: true};
+      this.server.to(roomId).emit('chat-message', message);
+      return {};
+    });
   }
 }
