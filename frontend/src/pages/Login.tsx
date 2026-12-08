@@ -1,7 +1,7 @@
 
 import { useState } from 'react'
-import { api, errorText } from './api'
-import type { User } from './types'
+import { api, errorText } from '../lib/api'
+import type { User } from '../lib/types'
 
 type LoginProps = {
   onSuccess: (user: User) => void

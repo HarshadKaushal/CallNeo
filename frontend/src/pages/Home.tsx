@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { errorText } from './api'
+import { errorText } from '../lib/api'
 
 type HomeProps = {
   currentUser: string

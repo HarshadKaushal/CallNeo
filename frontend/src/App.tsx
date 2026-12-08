@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import Login from './Login'
-import Signup from './Signup'
-import Home from './Home'
+import Login from './pages/Login'
+import Signup from './pages/Signup'
+import Home from './pages/Home'
 import './App.css'
-import type { Room, User } from './types'
-import { api } from './api'
-import Call from './Call'
+import type { Room, User } from './lib/types'
+import { api } from './lib/api'
+import Call from './pages/Call'
 
 type Screen = 'login' | 'signup' | 'home' | 'call'
 

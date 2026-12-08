@@ -3,9 +3,9 @@ import { io } from "socket.io-client";
 import type { Socket } from "socket.io-client";
 import { Device } from "mediasoup-client";
 import type { types } from "mediasoup-client";
-import Player from "./Player";
-import { errorText, API_URL } from "./api";
-import type { Room, User } from "./types";
+import Player from "../components/Player";
+import { errorText, API_URL } from "../lib/api";
+import type { Room, User } from "../lib/types";
 
 type CallProps = {
   room: Room;
