@@ -27,7 +27,7 @@ export default function Player({ stream, kind, label, muted }: PlayerProps) {
     return (
         <div className="tile">
             <video ref={videoRef} autoPlay playsInline muted={muted} />
-            {label && <p className="hint">{label}</p>}
+            {label && <span className="tile-label">{label}</span>}
         </div>
     )
 }
