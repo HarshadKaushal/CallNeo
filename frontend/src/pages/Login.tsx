@@ -1,7 +1,7 @@
-
 import { useState } from 'react'
-import { api, errorText } from '../lib/api'
+import { api } from '../lib/api'
 import type { User } from '../lib/types'
+import { useAsyncAction } from '../hooks/useAsyncAction'
 
 type LoginProps = {
   onSuccess: (user: User) => void
@@ -11,20 +11,13 @@ type LoginProps = {
 export default function Login({ onSuccess, onGoToSignup }: LoginProps) {
   const [email, setEmail] = useState<string>('')
   const [password, setPassword] = useState('')
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { message, busy, run } = useAsyncAction()
 
   async function submit() {
-    setMessage('')
-    setBusy(true)
-    try {
+    await run(async () => {
       const data = await api<{ user: User }>('/auth/login', { email, password })
       onSuccess(data.user)
-    } catch (error) {
-      setMessage(errorText(error))
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   return (

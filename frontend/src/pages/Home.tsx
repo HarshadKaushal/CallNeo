@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { errorText } from '../lib/api'
+import { useAsyncAction } from '../hooks/useAsyncAction'
 
 type HomeProps = {
   currentUser: string
@@ -14,8 +14,7 @@ export default function Home({
   onLogout,
 }: HomeProps) {
   const [roomCode, setRoomCode] = useState('')
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { message, setMessage, busy, run } = useAsyncAction()
 
   async function start() {
     await run(() => onStartCall())
@@ -27,18 +26,6 @@ export default function Home({
       return
     }
     await run(() => onJoinCall(roomCode))
-  }
-
-  async function run(action: () => Promise<void>) {
-    setMessage('')
-    setBusy(true)
-    try {
-      await action()
-    } catch (error) {
-      setMessage(errorText(error))
-    } finally {
-      setBusy(false)
-    }
   }
 
   return (
