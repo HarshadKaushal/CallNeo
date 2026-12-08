@@ -11,7 +11,7 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { MediasoupService } from '../mediasoup/mediasoup.service.js';
-import { RoomService } from '../Rooms/room.service.js';
+import { RoomService } from '../rooms/room.service.js';
 import { CORS_ORIGINS, errorMessage, validationPipeOptions } from '../common/http.config.js';
 import { JoinCallDto } from './dto/join-call.dto.js';
 import { ConnectTransportDto, ConsumeDto, CreateTransportDto, ProduceDto, ResumeConsumerDto } from './dto/media.dto.js';

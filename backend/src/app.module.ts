@@ -4,8 +4,8 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { User, Room, Participant } from '@callneo/database';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { AuthModule } from './Auth/auth.module.js';
-import { RoomModule } from './Rooms/room.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { RoomModule } from './rooms/room.module.js';
 import { MediasoupModule  } from './mediasoup/mediasoup.module.js';
 import { CallModule } from './call/call.module.js';
 
