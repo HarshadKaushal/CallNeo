@@ -54,6 +54,23 @@ export const MicOffIcon = (p: IconProps) => (
   </Icon>
 )
 
+export const CaptionsIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M10 10.2a2 2 0 1 0 0 3.6" />
+    <path d="M16 10.2a2 2 0 1 0 0 3.6" />
+  </Icon>
+)
+
+export const CaptionsOffIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 5h12a2 2 0 0 1 2 2v10" />
+    <path d="M19 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 1-1.7" />
+    <path d="M10 10.2a2 2 0 1 0 0 3.6" />
+    <path d="m2 2 20 20" />
+  </Icon>
+)
+
 export const PhoneOffIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M10.7 13.3a16 16 0 0 0 3.4 2.6l1.3-1.3a2 2 0 0 1 2.1-.4c.8.3 1.7.5 2.6.6a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-3.3-2.7" />

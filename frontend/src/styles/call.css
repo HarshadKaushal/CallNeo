@@ -256,6 +256,47 @@
   padding: 0;
 }
 
+/* captions: over the bottom of the video area, above the controls */
+
+.captions {
+  position: fixed;
+  left: 24px;
+  right: calc(24px + 340px + 16px); /* clear of the chat column */
+  bottom: 104px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.caption-line {
+  max-width: min(900px, 100%);
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.caption-name {
+  font-weight: 700;
+  color: var(--stage-text-h);
+}
+
+.caption-line.final .caption-text {
+  color: #fff;
+}
+
+.caption-line.live .caption-text {
+  color: #a3a8b8;
+  font-style: italic;
+}
+
 /* controls */
 
 .controls {
@@ -329,6 +370,10 @@
     grid-template-columns: 1fr;
   }
 
+  .captions {
+    right: 24px;
+  }
+
   .chat {
     height: 360px;
     max-height: none;
@@ -348,6 +393,16 @@
 
   .tiles {
     grid-template-columns: 1fr;
+  }
+
+  .captions {
+    left: 16px;
+    right: 16px;
+    bottom: 92px;
+  }
+
+  .caption-line {
+    font-size: 15px;
   }
 
   .ctrl-btn {

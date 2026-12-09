@@ -1,6 +1,8 @@
+import { useState } from "react";
 import Player from "../components/Player";
 import ChatPanel from "../components/ChatPanel";
 import CallControls from "../components/CallControls";
+import CaptionsOverlay from "../components/CaptionsOverlay";
 import { useCall } from "../hooks/useCall";
 import type { Room, User } from "../lib/types";
 import { Brand, ErrorAlert, UsersIcon } from "../components/icons";
@@ -12,14 +14,21 @@ type CallProps = {
 };
 
 export default function Call({ room, user, onLeave }: CallProps) {
-  const { error, status, peers, remoteTracks, localStream, messages, sendChat } =
+  const { error, status, peers, remoteTracks, localStream, messages, captions, sendChat } =
     useCall(room, user);
+  const [captionsOn, setCaptionsOn] = useState(true);
 
   //the peers state contains the information about the participants(socketId and userId)
   // so when displaying we need to show their name but the remotetrack only has only has socketId not userId so we use that to get the userID and slice it
   function nameOf(socketId: string) {
     const peer = peers.find((p) => p.socketId === socketId);
     return peer ? "user" + peer.userId.slice(0, 8) : "something broke";
+  }
+
+  // captions carry the speaker's name from the server; nameOf is the fallback
+  function captionName(caption: { socketId: string; userId: string; userName: string }) {
+    if (caption.userId === user.id) return "You";
+    return caption.userName || nameOf(caption.socketId);
   }
 
   return (
@@ -81,7 +90,14 @@ export default function Call({ room, user, onLeave }: CallProps) {
         <ChatPanel messages={messages} onSend={sendChat} currentUserId={user.id} />
       </div>
 
-      <CallControls localStream={localStream} onLeave={onLeave} />
+      {captionsOn && <CaptionsOverlay captions={captions} nameOf={captionName} />}
+
+      <CallControls
+        localStream={localStream}
+        onLeave={onLeave}
+        captionsOn={captionsOn}
+        onToggleCaptions={() => setCaptionsOn((on) => !on)}
+      />
     </main>
   );
 }
