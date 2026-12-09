@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatMessage } from "../lib/types";
-import { ChatIcon, SendIcon } from "./icons";
+import { SendIcon } from "./icons";
 
 type ChatPanelProps = {
   messages: ChatMessage[];
@@ -8,9 +8,12 @@ type ChatPanelProps = {
   onSend: (text: string) => Promise<boolean>;
   // only used to style your own messages differently
   currentUserId?: string;
+  // the panel's tab is showing; scroll to the newest message when it opens
+  active?: boolean;
 };
 
-export default function ChatPanel({ messages, onSend, currentUserId }: ChatPanelProps) {
+// chat body (log + form). SidePanel provides the box and the tab header
+export default function ChatPanel({ messages, onSend, currentUserId, active = true }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
   const chatLogRef = useRef<HTMLUListElement>(null);
 
@@ -21,7 +24,7 @@ export default function ChatPanel({ messages, onSend, currentUserId }: ChatPanel
       return;
     }
     log.scrollTop = log.scrollHeight;
-  }, [messages]);
+  }, [messages, active]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -35,11 +38,7 @@ export default function ChatPanel({ messages, onSend, currentUserId }: ChatPanel
   }
 
   return (
-    <aside className="chat">
-      <header className="chat-header">
-        <ChatIcon size={16} />
-        In-call messages
-      </header>
+    <>
       <ul className="chat-log" ref={chatLogRef}>
         {messages.length === 0 ? (
           <li className="chat-empty">No messages yet. Say hello 👋</li>
@@ -72,6 +71,6 @@ export default function ChatPanel({ messages, onSend, currentUserId }: ChatPanel
           <SendIcon size={16} />
         </button>
       </form>
-    </aside>
+    </>
   );
 }

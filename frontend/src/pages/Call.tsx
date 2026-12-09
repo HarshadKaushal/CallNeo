@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Player from "../components/Player";
-import ChatPanel from "../components/ChatPanel";
+import SidePanel from "../components/SidePanel";
 import CallControls from "../components/CallControls";
 import CaptionsOverlay from "../components/CaptionsOverlay";
 import { useCall } from "../hooks/useCall";
@@ -14,7 +14,7 @@ type CallProps = {
 };
 
 export default function Call({ room, user, onLeave }: CallProps) {
-  const { error, status, peers, remoteTracks, localStream, messages, captions, sendChat } =
+  const { error, status, peers, remoteTracks, localStream, messages, captions, transcript, sendChat } =
     useCall(room, user);
   const [captionsOn, setCaptionsOn] = useState(true);
 
@@ -25,7 +25,7 @@ export default function Call({ room, user, onLeave }: CallProps) {
     return peer ? "user" + peer.userId.slice(0, 8) : "something broke";
   }
 
-  // captions carry the speaker's name from the server; nameOf is the fallback
+  // captions and transcript lines carry the speaker's name from the server; nameOf is the fallback
   function captionName(caption: { socketId: string; userId: string; userName: string }) {
     if (caption.userId === user.id) return "You";
     return caption.userName || nameOf(caption.socketId);
@@ -87,7 +87,14 @@ export default function Call({ room, user, onLeave }: CallProps) {
           )}
         </div>
 
-        <ChatPanel messages={messages} onSend={sendChat} currentUserId={user.id} />
+        <SidePanel
+          messages={messages}
+          onSend={sendChat}
+          currentUserId={user.id}
+          transcript={transcript}
+          transcriptName={captionName}
+          roomCode={room.roomCode}
+        />
       </div>
 
       {captionsOn && <CaptionsOverlay captions={captions} nameOf={captionName} />}
