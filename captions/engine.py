@@ -16,6 +16,7 @@ text means "drop this line" (Apex heard no speech and the live text was only noi
 import collections
 import logging
 import queue
+import re
 import threading
 import time
 
@@ -23,6 +24,16 @@ import numpy as np
 
 from .models import SR, Apex, make_recognizer
 from .roman import to_roman
+
+# Nemotron 3.5 is multilingual. With language "auto" it sometimes hears Hindi as Arabic (Urdu-looking
+# script) or another language mid-sentence. Hindi and English are the only languages expected, so
+# words in any other script are dropped from the live text (Apex's final rewrites the utterance anyway).
+OTHER_SCRIPT = re.compile(r"[^\x00-\x7f\u0900-\u097f\u2000-\u206f]")
+
+
+def live_text(words: list[str]) -> str:
+    """Nemotron words -> Roman Hinglish live text, without words in unexpected scripts."""
+    return to_roman(" ".join(w for w in words if not OTHER_SCRIPT.search(w)))
 
 CHUNK = 0.1
 CHUNK_SAMPLES = int(SR * CHUNK)
@@ -103,7 +114,7 @@ class ApexWorker:
                     final = "" if len(live.split()) <= 2 else live
             done = time.perf_counter()
             job["emit"]({"type": "caption", "streamId": job["streamId"], "segmentId": job["segmentId"],
-                         "text": final, "isFinal": True})
+                         "text": final, "isFinal": True, "startedAt": job["startedAt"]})
             log.info("final %s/%s audio=%.1fs queued=%.2fs apex=%s after_speech_end=%s | %s",
                      job["streamId"][:8], job["segmentId"], len(job["audio"]) / SR, started - job["queued_at"],
                      f"{apex_s:.2f}s" if apex_s is not None else "-",
@@ -118,21 +129,24 @@ class Segmenter:
     flag; live text is only the words since the last final (`committed` words are skipped).
     Everything except push() runs on the engine thread.
     """
-    def __init__(self, stream_id, rec, emit, apex: ApexWorker, pause=0.8, max_utt=15.0):
+    def __init__(self, stream_id, rec, emit, apex: ApexWorker, pause=0.8, max_utt=15.0, language="hi"):
         self.stream_id, self.rec, self.emit, self.apex = stream_id, rec, emit, apex
         self.pause, self.max_utt = pause, max_utt
         self.s = rec.create_stream()
-        self.s.set_option("language", "auto")
+        self.s.set_option("language", language)
         self.agc = Agc()
         self.inbox: collections.deque = collections.deque()  # raw float32 chunks from the reader thread
         self.closing = False
         self.last_audio = time.monotonic()
         self.audio_s = self.decode_s = 0.0  # for per-stream CPU logging
+        self.win_chunks = self.win_voiced = 0  # input level stats since the last log line
+        self.win_peak = 0.0
         self.seg = 0
         self.buf = []
         self.committed = 0        # words of the stream's running text already finalised
         self.absorbing = False    # after a final: words still arriving for the old utterance
         self.onset = self.last_voiced = None
+        self.seg_start_ms = None  # wall-clock ms when this segment's speech began, for transcript timestamps
         self.silent_for = self.speech_len = 0.0
         self.shown, self.sent, self.sent_at = "", "", 0.0
 
@@ -159,6 +173,8 @@ class Segmenter:
             self.last_voiced, self.silent_for = time.perf_counter(), 0.0
             if self.onset is None:
                 self.onset = self.last_voiced
+                if self.seg_start_ms is None:
+                    self.seg_start_ms = int(time.time() * 1000 - CHUNK * 1000)  # the chunk began 100 ms ago
         else:
             self.silent_for += CHUNK
         if self.onset is not None:
@@ -166,13 +182,31 @@ class Segmenter:
             self.speech_len += CHUNK
         self.s.accept_waveform(SR, x)
         self.audio_s += len(raw) / SR
+        self.win_chunks += 1
+        self.win_voiced += voiced
+        self.win_peak = max(self.win_peak, float(np.abs(raw).max()) if len(raw) else 0.0)
+
+    def stats(self) -> str:
+        """rtf, plus the input since the last call: seconds received, % judged speech, peak level.
+        audio=0s means no RTP is arriving; peak near 0 means silence (mic off or muted at the source)."""
+        n = self.win_chunks
+        text = (f"{self.stream_id[:8]} rtf={self.decode_s / max(self.audio_s, 1e-6):.2f} "
+                f"audio={n * CHUNK:.0f}s speech={100 * self.win_voiced / max(n, 1):.0f}% peak={self.win_peak:.3f}")
+        self.win_chunks = self.win_voiced = 0
+        self.win_peak = 0.0
+        return text
 
     def _words(self):
         return self.rec.get_result(self.s).strip().split()
 
+    def _started_at(self) -> int:
+        if self.seg_start_ms is None:
+            self.seg_start_ms = int(time.time() * 1000)
+        return self.seg_start_ms
+
     def _send_live(self, now):
         self.emit({"type": "caption", "streamId": self.stream_id, "segmentId": self.seg,
-                   "text": self.shown, "isFinal": False})
+                   "text": self.shown, "isFinal": False, "startedAt": self._started_at()})
         self.sent, self.sent_at = self.shown, now
 
     def after_decode(self):
@@ -180,7 +214,7 @@ class Segmenter:
         w = self._words()
         if self.absorbing:  # the model is still emitting the end of the utterance just finalised
             self.committed = len(w)
-        self.shown = to_roman(" ".join(w[self.committed:]))
+        self.shown = live_text(w[self.committed:])
         if self.shown != self.sent and now - self.sent_at >= LIVE_INTERVAL:
             self._send_live(now)
         if self.onset is not None and (self.silent_for >= self.pause or self.speech_len >= self.max_utt):
@@ -188,6 +222,7 @@ class Segmenter:
                 self._finish(now)
             elif self.silent_for >= self.pause:  # a noise blip with no words: drop it
                 self.buf, self.onset, self.last_voiced, self.speech_len = [], None, None, 0.0
+                self.seg_start_ms = None
 
     def _finish(self, now):
         if self.shown != self.sent:  # make sure the frontend has the line the final will replace
@@ -195,14 +230,15 @@ class Segmenter:
         if self.buf:
             self.apex.submit({"streamId": self.stream_id, "segmentId": self.seg, "emit": self.emit,
                               "audio": np.concatenate(self.buf), "live": self.shown,
-                              "speech_end": self.last_voiced, "queued_at": time.perf_counter()})
+                              "speech_end": self.last_voiced, "queued_at": time.perf_counter(),
+                              "startedAt": self._started_at()})
         else:
             self.emit({"type": "caption", "streamId": self.stream_id, "segmentId": self.seg,
-                       "text": self.shown, "isFinal": True})
+                       "text": self.shown, "isFinal": True, "startedAt": self._started_at()})
         self.committed, self.absorbing = len(self._words()), True
         self.seg += 1
         self.buf, self.onset, self.last_voiced, self.speech_len = [], None, None, 0.0
-        self.shown, self.sent = "", ""
+        self.shown, self.sent, self.seg_start_ms = "", "", None
 
     def flush(self):
         """Stream is closing: finish the open utterance, if any."""
@@ -212,7 +248,7 @@ class Segmenter:
             self.rec.decode_stream(self.s)
         self.absorbing = False
         w = self._words()
-        self.shown = to_roman(" ".join(w[self.committed:]))
+        self.shown = live_text(w[self.committed:])
         if self.shown:
             self._finish(time.monotonic())
 
@@ -220,17 +256,17 @@ class Segmenter:
 class Engine:
     """Owns the shared Nemotron recognizer, the Apex worker and the 100 ms decode loop."""
 
-    def __init__(self, threads=4, pause=0.8, max_utt=15.0, apex=True):
+    def __init__(self, threads=4, pause=0.8, max_utt=15.0, apex=True, language="hi"):
         t = time.perf_counter()
         self.rec = make_recognizer(threads)
         s = self.rec.create_stream()  # warm-up
-        s.set_option("language", "auto")
+        s.set_option("language", language)
         s.accept_waveform(SR, np.zeros(SR, dtype=np.float32))
         while self.rec.is_ready(s):
             self.rec.decode_stream(s)
         log.info("Nemotron loaded in %.1f s (%d CPU threads)", time.perf_counter() - t, threads)
         self.apex = ApexWorker(apex)
-        self.pause, self.max_utt = pause, max_utt
+        self.pause, self.max_utt, self.language = pause, max_utt, language
         self.lock = threading.Lock()
         self.streams: dict[str, Segmenter] = {}
         self._stop = threading.Event()
@@ -239,7 +275,7 @@ class Engine:
 
     def open(self, stream_id: str, emit) -> Segmenter:
         with self.lock:
-            seg = Segmenter(stream_id, self.rec, emit, self.apex, self.pause, self.max_utt)
+            seg = Segmenter(stream_id, self.rec, emit, self.apex, self.pause, self.max_utt, self.language)
             self.streams[stream_id] = seg
         log.info("stream %s opened (%d active)", stream_id, len(self.streams))
         return seg
@@ -278,7 +314,7 @@ class Engine:
             now = time.perf_counter()
             if now >= stats_at:
                 if segs:
-                    per = ", ".join(f"{g.stream_id[:8]} rtf={g.decode_s / max(g.audio_s, 1e-6):.2f}" for g in segs)
+                    per = ", ".join(g.stats() for g in segs)
                     log.info("decode load %.0f%% of real time, %d streams: %s",
                              100 * busy / STATS_EVERY, len(segs), per)
                 stats_at, busy = now + STATS_EVERY, 0.0
