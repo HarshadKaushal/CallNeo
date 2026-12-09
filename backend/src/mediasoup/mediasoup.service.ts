@@ -6,7 +6,7 @@ import {
     mediaCodecs,
     RoomRouterAppData,
     TransportAppData,
-    TransportDirection,
+    ClientTransportDirection,
     webRtcTransportOptions,
     PeerAppData
 } from './mediasoup.config.js';
@@ -18,6 +18,8 @@ export class MediasoupService implements OnModuleInit, OnModuleDestroy {
     private readonly routers = new Map<string, types.Router<RoomRouterAppData>>();
     private readonly pendingRouters = new Map<string, Promise<types.Router<RoomRouterAppData>>>();
     private readonly transports = new Map<string, types.WebRtcTransport<TransportAppData>>();
+    //server-side PlainTransports that send one audio producer each to the caption service (never exposed to browsers)
+    private readonly captionTransports = new Map<string, types.PlainTransport<TransportAppData>>();
     private readonly producers = new Map<string, types.Producer<PeerAppData>>();
     private readonly consumers = new Map<string, types.Consumer<PeerAppData>>();
 
@@ -75,7 +77,7 @@ export class MediasoupService implements OnModuleInit, OnModuleDestroy {
         this.routers.get(roomId)?.close();
     }
 
-    async createWebRtcTransport(roomId: string, socketId: string, direction: TransportDirection) {
+    async createWebRtcTransport(roomId: string, socketId: string, direction: ClientTransportDirection) {
         const router = this.routers.get(roomId);
         if (!router) {
             throw new Error('This room has no router');
@@ -101,11 +103,72 @@ export class MediasoupService implements OnModuleInit, OnModuleDestroy {
     }
 
     closePeer(socketId: string): void {
-        for (const transport of [...this.transports.values()]) {
+        for (const transport of [...this.transports.values(), ...this.captionTransports.values()]) {
             if (transport.appData.socketId === socketId) {
                 transport.close();
             }
         }
+    }
+
+    getProducer(producerId: string) {
+        return this.producers.get(producerId);
+    }
+
+    //the Opus payload type that consumers on this producer's router use.
+    //the caption service needs it for its SDP before the consumer exists (ffmpeg must be listening first)
+    captionPayloadType(producerId: string): number {
+        const producer = this.producers.get(producerId);
+        const router = producer && this.routers.get(producer.appData.roomId);
+        const opus = router?.rtpCapabilities.codecs?.find((codec) => codec.mimeType.toLowerCase() === 'audio/opus');
+        if (!opus?.preferredPayloadType) {
+            throw new Error('No Opus codec for this producer');
+        }
+        return opus.preferredPayloadType;
+    }
+
+    //sends one audio producer as plain RTP to the caption service on 127.0.0.1:port (RTCP on port+1).
+    //the transport carries the producer's socketId, so closePeer and router close clean it up
+    async createCaptionConsumer(producerId: string, port: number) {
+        const producer = this.producers.get(producerId);
+        if (!producer || producer.kind !== 'audio') {
+            throw new Error('Audio producer not found');
+        }
+        const { roomId, socketId } = producer.appData;
+        const router = this.routers.get(roomId);
+        if (!router) {
+            throw new Error('This room has no router');
+        }
+
+        const transport = await router.createPlainTransport<TransportAppData>({
+            listenInfo: { protocol: 'udp', ip: '127.0.0.1' },
+            rtcpMux: false, //ffmpeg expects RTCP on port + 1
+            comedia: false,
+            appData: { roomId, socketId, direction: 'captions' },
+        });
+        this.captionTransports.set(transport.id, transport);
+        transport.observer.once('close', () => {
+            this.captionTransports.delete(transport.id);
+        });
+
+        try {
+            await transport.connect({ ip: '127.0.0.1', port, rtcpPort: port + 1 });
+            const consumer = await transport.consume({
+                producerId,
+                rtpCapabilities: router.rtpCapabilities,
+                paused: false,
+            });
+            consumer.on('producerclose', () => transport.close());
+            const payloadType = consumer.rtpParameters.codecs[0].payloadType;
+            this.logger.log(`caption consumer for producer ${producerId} -> 127.0.0.1:${port} (pt ${payloadType})`);
+            return { transportId: transport.id, payloadType };
+        } catch (error) {
+            transport.close();
+            throw error;
+        }
+    }
+
+    closeCaptionTransport(transportId: string): void {
+        this.captionTransports.get(transportId)?.close();
     }
 
     async produce(
@@ -219,6 +282,7 @@ export class MediasoupService implements OnModuleInit, OnModuleDestroy {
             routerCount: this.routers.size,
             roomIds: [...this.routers.keys()],
             transportCount: this.transports.size,
+            captionTransportCount: this.captionTransports.size,
             producerCount: this.producers.size,
             consumerCount: this.consumers.size,
         };
