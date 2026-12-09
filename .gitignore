@@ -4,3 +4,13 @@ dist/
 .env
 .env.*
 !.env.example
+
+# ASR research: large local files
+research/asr-bench/models/
+research/asr-bench/data/
+research/asr-bench/logs/
+__pycache__/
+
+# Caption service: Python env and per-stream SDP files
+captions/.venv/
+captions/.sdp/

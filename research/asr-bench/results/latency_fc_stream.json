@@ -1,0 +1,10 @@
+{
+  "model": "fc_stream",
+  "chunk_s": 0.1,
+  "first_partial_s": 1.36,
+  "final_after_speech_end_s": 0.06,
+  "word_on_screen_after_spoken_s": 0.71,
+  "first_word_after_spoken_s": 0.65,
+  "all_clips_first_partial_s": 1.36,
+  "flicker_per_100_words": 23.4
+}

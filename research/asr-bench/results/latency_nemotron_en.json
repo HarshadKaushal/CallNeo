@@ -1,0 +1,10 @@
+{
+  "model": "nemotron_en",
+  "chunk_s": 0.1,
+  "first_partial_s": 1.44,
+  "final_after_speech_end_s": 0.16,
+  "word_on_screen_after_spoken_s": 0.8,
+  "first_word_after_spoken_s": 0.8,
+  "all_clips_first_partial_s": 1.47,
+  "flicker_per_100_words": 16.1
+}
