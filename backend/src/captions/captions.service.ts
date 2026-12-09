@@ -11,7 +11,9 @@ export type CaptionMeta = {
 };
 
 export type RoomCaption = CaptionMeta & {
+  streamId: string; //the audio producer id; with segmentId it names one utterance
   segmentId: number;
+  startedAt: string; //ISO time when the utterance's speech began
   text: string;
   isFinal: boolean; //false: live text that may still change. true: replaces the live text of the same segmentId
 };
@@ -30,7 +32,7 @@ export type CaptionSocketFactory = (url: string) => CaptionSocket;
 type ServiceMessage =
   | { type: 'opened'; streamId: string; port: number }
   | { type: 'error'; streamId: string; error: string }
-  | { type: 'caption'; streamId: string; segmentId: number; text: string; isFinal: boolean };
+  | { type: 'caption'; streamId: string; segmentId: number; text: string; isFinal: boolean; startedAt?: number };
 
 type Stream = { meta: CaptionMeta; transportId?: string };
 type PendingOpen = { resolve: (port: number) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
@@ -277,7 +279,9 @@ export class CaptionsService implements OnModuleInit, OnModuleDestroy {
         }
         const caption: RoomCaption = {
           ...meta,
+          streamId: message.streamId,
           segmentId: message.segmentId,
+          startedAt: new Date(message.startedAt ?? Date.now()).toISOString(),
           text: message.text,
           isFinal: message.isFinal,
         };

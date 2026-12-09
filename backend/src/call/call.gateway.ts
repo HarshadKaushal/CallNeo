@@ -13,6 +13,7 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { MediasoupService } from '../mediasoup/mediasoup.service.js';
 import { CaptionsService } from '../captions/captions.service.js';
+import { TranscriptService } from '../captions/transcript.service.js';
 import { RoomService } from '../rooms/room.service.js';
 import { CORS_ORIGINS, errorMessage, validationPipeOptions } from '../common/http.config.js';
 import { JoinCallDto } from './dto/join-call.dto.js';
@@ -61,12 +62,26 @@ export class CallGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     private readonly rooms: RoomService,
     private readonly mediasoup: MediasoupService,
     private readonly captions: CaptionsService,
+    private readonly transcript: TranscriptService,
   ) { }
 
-  //captions come back from the caption service tagged with the speaker; send them to everyone in the room
+  //captions come back from the caption service tagged with the speaker; send them to everyone in the room.
+  //finals with text also go into the room's transcript
   afterInit() {
-    this.captions.onCaption(({ roomId, ...caption }) => {
+    this.captions.onCaption(({ roomId, streamId, ...caption }) => {
       this.server.to(roomId).emit('caption', caption);
+      //a late final for a room that has already emptied (and been cleared) is not kept
+      if (caption.isFinal && caption.text && this.mediasoup.getRouter(roomId)) {
+        const entry = this.transcript.add(roomId, {
+          id: `${streamId}:${caption.segmentId}`,
+          socketId: caption.socketId,
+          userId: caption.userId,
+          userName: caption.userName,
+          text: caption.text,
+          startedAt: caption.startedAt,
+        });
+        this.server.to(roomId).emit('transcript-line', entry);
+      }
     });
   }
 
@@ -105,6 +120,7 @@ export class CallGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         rtpCapabilities: router.rtpCapabilities,
         peers: others.map((peer) => ({ socketId: peer.id, userId: peer.data.userId })),
         producers: this.mediasoup.getProducers(body.roomId, socket.id),
+        transcript: this.transcript.get(body.roomId),
       };
     });
   }
@@ -139,6 +155,7 @@ export class CallGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     const remaining = await this.server.in(roomId).fetchSockets();
     if (remaining.length === 0) {
       this.mediasoup.closeRouter(roomId);
+      this.transcript.clear(roomId);
     }
   }
 
