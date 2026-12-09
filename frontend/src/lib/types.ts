@@ -41,4 +41,15 @@ export type Caption = {
   segmentId: number;
   text: string;
   isFinal: boolean;
+  startedAt: string; // ISO time the utterance's speech began
+};
+
+// one finished utterance in the meeting transcript (finals only), kept by the server for the call
+export type TranscriptEntry = {
+  id: string;
+  socketId: string;
+  userId: string;
+  userName: string;
+  text: string;
+  startedAt: string;
 };
