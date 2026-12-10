@@ -15,7 +15,7 @@ import { MediasoupService } from '../mediasoup/mediasoup.service.js';
 import { CaptionsService } from '../captions/captions.service.js';
 import { TranscriptService } from '../captions/transcript.service.js';
 import { RoomService } from '../rooms/room.service.js';
-import { CORS_ORIGINS, errorMessage, validationPipeOptions } from '../common/http.config.js';
+import { corsOrigin, errorMessage, validationPipeOptions } from '../common/http.config.js';
 import { JoinCallDto } from './dto/join-call.dto.js';
 import { ConnectTransportDto, ConsumeDto, CreateTransportDto, ProduceDto, ResumeConsumerDto } from './dto/media.dto.js';
 import { ChatMessageDto } from './dto/chat-message.dto.js';
@@ -40,7 +40,7 @@ function requireRoom(socket: Socket): string {
 }
 
 @WebSocketGateway({
-  cors: { origin: CORS_ORIGINS },
+  cors: { origin: corsOrigin },
 })
 @UsePipes(
   new ValidationPipe({

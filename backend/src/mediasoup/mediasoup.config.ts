@@ -43,8 +43,13 @@ export type TransportAppData = PeerAppData & {
 export function webRtcTransportOptions(
   appData: TransportAppData,
 ): types.WebRtcTransportOptions<TransportAppData> {
-  const announcedAddress = '127.0.0.1'; //env file process.....later when env variable is created 
-  const portRange = { min:4000, max:40100 };
+  //public IP browsers connect to; on a server this must be its public IP, not 127.0.0.1
+  const announcedAddress = process.env.MEDIASOUP_ANNOUNCED_IP || '127.0.0.1';
+  //open this UDP+TCP range in the server firewall
+  const portRange = {
+    min: Number(process.env.RTC_MIN_PORT) || 40000,
+    max: Number(process.env.RTC_MAX_PORT) || 40100,
+  };
 
   return {
     listenInfos: [

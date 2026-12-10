@@ -139,8 +139,11 @@ export class MediasoupService implements OnModuleInit, OnModuleDestroy {
             throw new Error('This room has no router');
         }
 
+        //the caption service may run on another machine (e.g. over Tailscale): CAPTIONS_RTP_HOST
+        const rtpHost = process.env.CAPTIONS_RTP_HOST || '127.0.0.1';
         const transport = await router.createPlainTransport<TransportAppData>({
-            listenInfo: { protocol: 'udp', ip: '127.0.0.1' },
+            //a socket bound to loopback cannot reach another host
+            listenInfo: { protocol: 'udp', ip: rtpHost === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0' },
             rtcpMux: false, //ffmpeg expects RTCP on port + 1
             comedia: false,
             appData: { roomId, socketId, direction: 'captions' },
@@ -151,7 +154,7 @@ export class MediasoupService implements OnModuleInit, OnModuleDestroy {
         });
 
         try {
-            await transport.connect({ ip: '127.0.0.1', port, rtcpPort: port + 1 });
+            await transport.connect({ ip: rtpHost, port, rtcpPort: port + 1 });
             const consumer = await transport.consume({
                 producerId,
                 rtpCapabilities: router.rtpCapabilities,
@@ -159,7 +162,7 @@ export class MediasoupService implements OnModuleInit, OnModuleDestroy {
             });
             consumer.on('producerclose', () => transport.close());
             const payloadType = consumer.rtpParameters.codecs[0].payloadType;
-            this.logger.log(`caption consumer for producer ${producerId} -> 127.0.0.1:${port} (pt ${payloadType})`);
+            this.logger.log(`caption consumer for producer ${producerId} -> ${rtpHost}:${port} (pt ${payloadType})`);
             return { transportId: transport.id, payloadType };
         } catch (error) {
             transport.close();
