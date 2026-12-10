@@ -1,19 +1,14 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { CORS_ORIGINS, validationPipeOptions } from './common/http.config.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,    //remove the properties that are not in DTOs
-      forbidNonWhitelisted:true,   //instead of silently removing, return 400 if extra field appear
-      transform:true        //make body a real login/signupDTO instance
-    })
-  )  
+  app.useGlobalPipes(new ValidationPipe(validationPipeOptions));
   app.enableCors({
-    origin: ['http://localhost:3000'],
+    origin: CORS_ORIGINS,
   })
   await app.listen(5000);
 }

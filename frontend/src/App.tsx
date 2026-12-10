@@ -1,18 +1,18 @@
 import { useState } from 'react'
-import Login from './Login'
-import Signup from './Signup'
-import Home from './Home'
+import Login from './pages/Login'
+import Signup from './pages/Signup'
+import Home from './pages/Home'
+import Call from './pages/Call'
 import './App.css'
-import type { Room, User } from './types'
-import { api } from './api'
-import Call from './Call'
+import type { Room, User } from './lib/types'
+import { createRoom, joinRoomByCode } from './lib/rooms'
 
 type Screen = 'login' | 'signup' | 'home' | 'call'
 
 function App() {
   const [screen, setScreen] = useState<Screen>('login')
   const [user, setUser] = useState<User | null>(null)
-  const [room, setRoom] = useState<Room | null>(null);
+  const [room, setRoom] = useState<Room | null>(null)
 
   function handleAuthSuccess(loggedIn: User) {
     setUser(loggedIn)
@@ -25,50 +25,28 @@ function App() {
     setScreen('login')
   }
 
-  function leaveCall(){
+  function enterCall(joined: Room) {
+    setRoom(joined)
+    setScreen('call')
+  }
+
+  function leaveCall() {
     setRoom(null)
     setScreen('home')
   }
 
   async function startCall() {
-    if(!user){
+    if (!user) {
       return
     }
-
-    let lastError: unknown  
-    for (let attempt = 0; attempt<3; attempt++){
-      const roomCode = Math.random().toString(36).slice(2,8).toUpperCase()
-      try{
-        const data = await api<{room: Room}>('/rooms', {hostId:user.id,roomCode})
-        setRoom(data.room)  
-        setScreen('call')
-        return
-      } catch (error){
-        lastError = error
-      }
-    }
-    throw lastError
+    enterCall(await createRoom(user.id))
   }
 
   async function joinCall(code: string) {
-    if(!user){
+    if (!user) {
       return
     }
-
-    const found = await api<{ room: Room }>(`/rooms/code/${encodeURIComponent(code.trim())}`)
-    await api(`/rooms/${found.room.id}/join`, { userId: user.id })
-
-    setRoom(found.room)
-    setScreen('call')
-  }
-
-  if (screen === 'login') {
-    return (
-      <Login
-        onSuccess={handleAuthSuccess}
-        onGoToSignup={() => setScreen('signup')}
-      />
-    )
+    enterCall(await joinRoomByCode(code, user.id))
   }
 
   if (screen === 'signup') {
@@ -80,23 +58,18 @@ function App() {
     )
   }
 
-  if (screen === 'call' && room && user) {
+  // not logged in yet: whatever the screen says, show login
+  if (screen === 'login' || !user) {
     return (
-      <Call
-      room={room}
-      user={user}
-      onLeave={leaveCall}
-      />
-    )
-  }
-
-  if(!user){
-    return(
       <Login
         onSuccess={handleAuthSuccess}
         onGoToSignup={() => setScreen('signup')}
       />
     )
+  }
+
+  if (screen === 'call' && room) {
+    return <Call room={room} user={user} onLeave={leaveCall} />
   }
 
   return (

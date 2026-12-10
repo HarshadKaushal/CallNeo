@@ -7,6 +7,17 @@ import { InjectModel} from '@nestjs/sequelize';
 import { Participant, Room, User } from '@callneo/database';
 import { CreateRoomDto } from './dto/create-room.dto.js';
 
+//the room fields we send to the client
+function toRoomDto(room: Room) {
+    return {
+        id: room.id,
+        roomCode: room.roomCode,
+        name: room.name,
+        hostId: room.hostId,
+        status: room.status,
+    };
+}
+
 @Injectable()
 export class RoomService {
     constructor(
@@ -45,13 +56,7 @@ export class RoomService {
 
         return {
             ok: true,
-            room: {
-                id: room.id,
-                roomCode: room.roomCode,
-                name: room.name,
-                hostId: room.hostId,
-                status: room.status,
-            },
+            room: toRoomDto(room),
         };
     }
 
@@ -107,13 +112,7 @@ export class RoomService {
 
         return {
             ok: true,
-            room: {
-                id: room.id,
-                roomCode: room.roomCode,
-                name: room.name,
-                status: room.status,
-                hostId: room.hostId,
-            },
+            room: toRoomDto(room),
         };
   
     }

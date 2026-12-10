@@ -3,61 +3,20 @@ import { io } from "socket.io-client";
 import type { Socket } from "socket.io-client";
 import { Device } from "mediasoup-client";
 import type { types } from "mediasoup-client";
-import Player from "./Player";
-import { errorText, API_URL } from "./api";
-import type { Room, User } from "./types";
+import { errorText, API_URL } from "../lib/api";
+import { ack } from "../lib/socket";
+import type { ChatMessage, Peer, RemoteTrack, Room, User } from "../lib/types";
 
-type CallProps = {
-  room: Room;
-  user: User;
-  onLeave: () => void;
-};
-
-type ChatMessage = {
-  id: string;
-  text: string;
-  userId: string;
-  userName: string;
-  sentAt: string;
-};
-
-type Peer = {
-  socketId: string;
-  userId: string;
-};
-//remoteTracks is the list and each item in that list holds a MediaStream
-//that is how this component remembers which stream belongs to whom.
-//consumed media of other participants to show their tiles
-type RemoteTrack = {
-  consumerId: string;
-  socketId: string;
-  kind: "audio" | "video";
-  stream: MediaStream;
-};
-
-// here we are using emitwithack because we expect a reply from the backend and the backend needs time to acknowledge the event
-async function ack(socket: Socket, event: string, data: object) {
-  const reply = await socket.timeout(5000).emitWithAck(event, data);
-
-  if (!reply.ok) {
-    throw new Error(reply.error);
-  }
-
-  return reply;
-}
-
-export default function Call({ room, user, onLeave }: CallProps) {
+// owns the whole call lifecycle: signaling socket, mediasoup device and transports,
+// local mic/camera, remote tracks, peers and chat messages
+export function useCall(room: Room, user: User) {
   const [error, setError] = useState("");
   const [peers, setPeers] = useState<Peer[]>([]);
   const [remoteTracks, setRemoteTracks] = useState<RemoteTrack[]>([]); //keeps track of all audio video stream recieved from other participants
   const [status, setStatus] = useState("Joining...");
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
-  const [micOn, setMicOn] = useState(true);
-  const [camOn, setCamOn] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draft, setDraft] = useState("");
   const socketRef = useRef<Socket | null>(null);
-  const chatLogRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     // first we need to think about the cleanup as we dont want the camera to be staying on even though the user has left the page
@@ -295,132 +254,29 @@ export default function Call({ room, user, onLeave }: CallProps) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [room.id, user.id]);
+  }, [room.id, user.id, user.name]);
 
-  useEffect(() => {
-    const log = chatLogRef.current;
-    if (!log) {
-      return;
-    }
-    log.scrollTop = log.scrollHeight;
-  }, [messages]);
-
-  //the peers state contains the information about the participants(socketId and userId)
-  // so when displaying we need to show their name but the remotetrack only has only has socketId not userId so we use that to get the userID and slice it
-  function nameOf(socketId: string) {
-    const peer = peers.find((p) => p.socketId === socketId);
-    return peer ? "user" + peer.userId.slice(0, 8) : "something broke";
-  }
-
-  async function sendChat(event: React.FormEvent) {
-    event.preventDefault();
+  async function sendChat(text: string) {
     const socket = socketRef.current;
-    const text = draft.trim();
-    if (!socket || !text) {
-      return;
+    if (!socket) {
+      return false;
     }
     try {
       await ack(socket, "chat-message", { text });
-      setDraft("");
+      return true;
     } catch (err) {
       setError(errorText(err));
+      return false;
     }
   }
 
-  function toggleMic() {
-    if (!localStream) return;
-    //destructuring.
-    const [audioTrack] = localStream.getAudioTracks();
-    if (audioTrack) {
-      //changing true to false and false to true
-      if (audioTrack.enabled == true) {
-        audioTrack.enabled = false;
-      } else {
-        audioTrack.enabled = true;
-      }
-      setMicOn(audioTrack.enabled);
-    }
-  }
-  function toggleCam() {
-    if (!localStream) return;
-    const [videoTrack] = localStream.getVideoTracks();
-    if (videoTrack) {
-      if (videoTrack.enabled == true) {
-        videoTrack.enabled = false;
-      } else {
-        videoTrack.enabled = true;
-      }
-      setCamOn(videoTrack.enabled);
-    }
-  }
-  return (
-    <main className="call">
-      <h1>Room {room.roomCode}</h1>
-      <p className="hint">
-        {peers.length === 0
-          ? "Nobody else is here yet. Share the code."
-          : `${peers.length + 1} people in the call`}
-      </p>
-      {status && <p className="hint">{status}</p>}
-      {error && <p className="error">{error}</p>}
-
-      <div className="call-body">
-        <div className="tiles">
-          {localStream && (
-            <Player
-              stream={localStream}
-              kind="video"
-              label={`${user.name} (you)`}
-              muted
-            />
-          )}
-          {remoteTracks.map((track) => (
-            <Player
-              key={track.consumerId}
-              stream={track.stream}
-              kind={track.kind}
-              label={nameOf(track.socketId)}
-            />
-          ))}
-        </div>
-
-        <aside className="chat">
-          <ul className="chat-log" ref={chatLogRef}>
-            {messages.length === 0 ? (
-              <li className="hint">No messages yet.</li>
-            ) : (
-              messages.map((message) => (
-                <li key={message.id}>
-                  <strong>{message.userName}</strong>: {message.text}
-                </li>
-              ))
-            )}
-          </ul>
-          <form className="chat-form" onSubmit={sendChat}>
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Message"
-              maxLength={500}
-            />
-            <button type="submit" disabled={draft.trim() === ""}>
-              Send
-            </button>
-          </form>
-        </aside>
-      </div>
-
-      <div className="controls">
-        <button type="button" onClick={toggleMic} disabled={!localStream}>
-          {micOn ? "Mute mic" : "UnmuteMic"}
-        </button>
-        <button type="button" onClick={toggleCam} disabled={!localStream}>
-          {camOn ? "Turn Off Camera" : "Turn On Camera"}
-        </button>
-        <button type="button" onClick={onLeave}>
-          Leave
-        </button>
-      </div>
-    </main>
-  );
+  return {
+    error,
+    status,
+    peers,
+    remoteTracks,
+    localStream,
+    messages,
+    sendChat,
+  };
 }
