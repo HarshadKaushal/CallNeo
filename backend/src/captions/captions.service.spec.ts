@@ -68,11 +68,13 @@ describe('CaptionsService', () => {
 
   it('maps caption messages to the speaker and room', async () => {
     const { service, sockets, captions } = await startConnected();
-    sockets[0].receive({ type: 'caption', streamId: 'prod-1', segmentId: 3, text: 'kal milte hain', isFinal: false });
-    sockets[0].receive({ type: 'caption', streamId: 'prod-1', segmentId: 3, text: 'Kal milte hain.', isFinal: true });
+    const startedAt = Date.UTC(2026, 11, 9, 6, 30, 5);
+    sockets[0].receive({ type: 'caption', streamId: 'prod-1', segmentId: 3, text: 'kal milte hain', isFinal: false, startedAt });
+    sockets[0].receive({ type: 'caption', streamId: 'prod-1', segmentId: 3, text: 'Kal milte hain.', isFinal: true, startedAt });
+    const common = { ...meta, streamId: 'prod-1', segmentId: 3, startedAt: '2026-12-09T06:30:05.000Z' };
     expect(captions).toEqual([
-      { ...meta, segmentId: 3, text: 'kal milte hain', isFinal: false },
-      { ...meta, segmentId: 3, text: 'Kal milte hain.', isFinal: true },
+      { ...common, text: 'kal milte hain', isFinal: false },
+      { ...common, text: 'Kal milte hain.', isFinal: true },
     ]);
     service.onModuleDestroy();
   });
@@ -90,8 +92,10 @@ describe('CaptionsService', () => {
     service.stopStreamsFor('sock-1');
     expect(mediasoup.closeCaptionTransport).toHaveBeenCalledWith('plain-1');
     expect(sockets[0].sent.at(-1)).toEqual({ type: 'close', streamId: 'prod-1' });
-    sockets[0].receive({ type: 'caption', streamId: 'prod-1', segmentId: 4, text: 'bye', isFinal: true });
-    expect(captions).toEqual([{ ...meta, segmentId: 4, text: 'bye', isFinal: true }]);
+    sockets[0].receive({ type: 'caption', streamId: 'prod-1', segmentId: 4, text: 'bye', isFinal: true, startedAt: 0 });
+    expect(captions).toEqual([
+      { ...meta, streamId: 'prod-1', segmentId: 4, text: 'bye', isFinal: true, startedAt: '1970-01-01T00:00:00.000Z' },
+    ]);
     service.onModuleDestroy();
   });
 
