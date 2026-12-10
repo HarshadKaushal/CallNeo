@@ -3,6 +3,7 @@ import ChatPanel from "../components/ChatPanel";
 import CallControls from "../components/CallControls";
 import { useCall } from "../hooks/useCall";
 import type { Room, User } from "../lib/types";
+import { Brand, ErrorAlert, UsersIcon } from "../components/icons";
 
 type CallProps = {
   room: Room;
@@ -23,14 +24,28 @@ export default function Call({ room, user, onLeave }: CallProps) {
 
   return (
     <main className="call">
-      <h1>Room {room.roomCode}</h1>
-      <p className="hint">
-        {peers.length === 0
-          ? "Nobody else is here yet. Share the code."
-          : `${peers.length + 1} people in the call`}
-      </p>
-      {status && <p className="hint">{status}</p>}
-      {error && <p className="error">{error}</p>}
+      <header className="call-header">
+        <Brand />
+        <div className="call-meta">
+          <span className="room-pill">
+            <span className="live-dot" aria-hidden="true" />
+            Room <code>{room.roomCode}</code>
+          </span>
+          <span className="room-pill">
+            <UsersIcon size={14} />
+            {peers.length === 0
+              ? "Only you"
+              : `${peers.length + 1} people in the call`}
+          </span>
+        </div>
+      </header>
+
+      {(status || error) && (
+        <div className="call-notices">
+          {status && <p className="status">{status}</p>}
+          {error && <ErrorAlert>{error}</ErrorAlert>}
+        </div>
+      )}
 
       <div className="call-body">
         <div className="tiles">
@@ -50,9 +65,20 @@ export default function Call({ room, user, onLeave }: CallProps) {
               label={nameOf(track.socketId)}
             />
           ))}
+          {peers.length === 0 && (
+            <div className="tile tile-empty">
+              <span className="action-icon">
+                <UsersIcon size={22} />
+              </span>
+              <p className="hint">
+                Nobody else is here yet. Share the code{" "}
+                <code>{room.roomCode}</code>
+              </p>
+            </div>
+          )}
         </div>
 
-        <ChatPanel messages={messages} onSend={sendChat} />
+        <ChatPanel messages={messages} onSend={sendChat} currentUserId={user.id} />
       </div>
 
       <CallControls localStream={localStream} onLeave={onLeave} />

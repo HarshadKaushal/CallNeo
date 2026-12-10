@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import type { User } from '../lib/types'
 import { useAsyncAction } from '../hooks/useAsyncAction'
+import { Brand, ErrorAlert } from '../components/icons'
 
 type LoginProps = {
   onSuccess: (user: User) => void
@@ -21,44 +22,56 @@ export default function Login({ onSuccess, onGoToSignup }: LoginProps) {
   }
 
   return (
-    <main className="page">
-      <h1>CallNeo</h1>
-      <p className="hint">Log in</p>
+    <main className="auth-shell">
+      <section className="auth-card card">
+        <header className="auth-header">
+          <Brand />
+          <h1>Welcome back</h1>
+          <p className="hint">Log in to start or join a call.</p>
+        </header>
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
-        <label>
-          Email
-          <input
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="example@gmail.com"
-          />
-        </label>
+        <form
+          className="auth-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit()
+          }}
+        >
+          <label className="field">
+            Email
+            <input
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="example@gmail.com"
+              autoComplete="email"
+            />
+          </label>
 
-        <label>
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+          <label className="field">
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="••••••••"
+              autoComplete="current-password"
+            />
+          </label>
 
-        {message && <p className="error">{message}</p>}
+          {message && <ErrorAlert>{message}</ErrorAlert>}
 
-        <button type="submit" disabled={busy}>
-          Log in
-        </button>
-      </form>
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={busy}>
+            {busy ? 'Logging in…' : 'Log in'}
+          </button>
+        </form>
 
-      <button type="button" className="link" onClick={onGoToSignup}>
-        Need an account? Sign up
-      </button>
+        <p className="auth-footer">
+          Need an account?{' '}
+          <button type="button" className="link" onClick={onGoToSignup}>
+            Sign up
+          </button>
+        </p>
+      </section>
     </main>
   )
 }

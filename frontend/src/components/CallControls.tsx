@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MicIcon, MicOffIcon, PhoneOffIcon, VideoIcon, VideoOffIcon } from "./icons";
 
 type CallControlsProps = {
   localStream: MediaStream | null;
@@ -34,15 +35,36 @@ export default function CallControls({ localStream, onLeave }: CallControlsProps
   }
 
   return (
-    <div className="controls">
-      <button type="button" onClick={toggleMic} disabled={!localStream}>
-        {micOn ? "Mute mic" : "UnmuteMic"}
+    <div className="controls" role="toolbar" aria-label="Call controls">
+      <button
+        type="button"
+        className={micOn ? "ctrl-btn" : "ctrl-btn off"}
+        onClick={toggleMic}
+        disabled={!localStream}
+        aria-label={micOn ? "Mute mic" : "Unmute mic"}
+        title={micOn ? "Mute mic" : "Unmute mic"}
+      >
+        {micOn ? <MicIcon /> : <MicOffIcon />}
       </button>
-      <button type="button" onClick={toggleCam} disabled={!localStream}>
-        {camOn ? "Turn Off Camera" : "Turn On Camera"}
+      <button
+        type="button"
+        className={camOn ? "ctrl-btn" : "ctrl-btn off"}
+        onClick={toggleCam}
+        disabled={!localStream}
+        aria-label={camOn ? "Turn off camera" : "Turn on camera"}
+        title={camOn ? "Turn off camera" : "Turn on camera"}
+      >
+        {camOn ? <VideoIcon /> : <VideoOffIcon />}
       </button>
-      <button type="button" onClick={onLeave}>
-        Leave
+      <button
+        type="button"
+        className="ctrl-btn leave"
+        onClick={onLeave}
+        aria-label="Leave call"
+        title="Leave call"
+      >
+        <PhoneOffIcon />
+        <span className="label">Leave</span>
       </button>
     </div>
   );
