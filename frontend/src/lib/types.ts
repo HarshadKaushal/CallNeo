@@ -31,3 +31,14 @@ export type RemoteTrack = {
   kind: "audio" | "video";
   stream: MediaStream;
 };
+
+//one caption line from the caption service. live text (isFinal false) may still change;
+//the final with the same segmentId replaces it. an empty final means "drop this line"
+export type Caption = {
+  socketId: string;
+  userId: string;
+  userName: string;
+  segmentId: number;
+  text: string;
+  isFinal: boolean;
+};

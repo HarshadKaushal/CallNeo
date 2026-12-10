@@ -5,10 +5,41 @@ import { Device } from "mediasoup-client";
 import type { types } from "mediasoup-client";
 import { errorText, API_URL } from "../lib/api";
 import { ack } from "../lib/socket";
-import type { ChatMessage, Peer, RemoteTrack, Room, User } from "../lib/types";
+import type { Caption, ChatMessage, Peer, RemoteTrack, Room, User } from "../lib/types";
+
+//a caption line on screen. startedAt orders the lines; expiresAt is when it disappears
+export type CaptionLine = Caption & { startedAt: number; expiresAt: number };
+
+const FINAL_CAPTION_MS = 6_000; //finals stay this long
+const LIVE_CAPTION_MS = 15_000; //live text whose final never came (caption service stopped)
+const CAPTION_LINES_PER_SPEAKER = 3; //the live line plus the last two finals
+
+//puts a caption into the list: replaces the line with the same speaker and segment,
+//drops it when the final is empty, and keeps only the newest few lines per speaker
+function upsertCaption(lines: CaptionLine[], caption: Caption): CaptionLine[] {
+  const now = Date.now();
+  const same = (line: CaptionLine) =>
+    line.socketId === caption.socketId && line.segmentId === caption.segmentId;
+  const existing = lines.find(same);
+  const rest = lines.filter((line) => !same(line));
+  if (!caption.text) {
+    return rest;
+  }
+  const line: CaptionLine = {
+    ...caption,
+    startedAt: existing?.startedAt ?? now,
+    expiresAt: now + (caption.isFinal ? FINAL_CAPTION_MS : LIVE_CAPTION_MS),
+  };
+  const speaker = [...rest.filter((l) => l.socketId === caption.socketId), line]
+    .sort((a, b) => a.startedAt - b.startedAt)
+    .slice(-CAPTION_LINES_PER_SPEAKER);
+  return [...rest.filter((l) => l.socketId !== caption.socketId), ...speaker].sort(
+    (a, b) => a.startedAt - b.startedAt,
+  );
+}
 
 // owns the whole call lifecycle: signaling socket, mediasoup device and transports,
-// local mic/camera, remote tracks, peers and chat messages
+// local mic/camera, remote tracks, peers, chat messages and live captions
 export function useCall(room: Room, user: User) {
   const [error, setError] = useState("");
   const [peers, setPeers] = useState<Peer[]>([]);
@@ -16,6 +47,7 @@ export function useCall(room: Room, user: User) {
   const [status, setStatus] = useState("Joining...");
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [captions, setCaptions] = useState<CaptionLine[]>([]);
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
@@ -105,6 +137,11 @@ export function useCall(room: Room, user: User) {
     // this callback will revieve and objec called peer and then we update the peer state
     socket.on("chat-message", (message: ChatMessage) => {
       setMessages((old) => [...old, message]);
+    });
+
+    //live (grey) and final caption text for everyone speaking, including us
+    socket.on("caption", (caption: Caption) => {
+      setCaptions((old) => upsertCaption(old, caption));
     });
 
     socket.on("peer-joined", (peer: Peer) => {
@@ -256,6 +293,22 @@ export function useCall(room: Room, user: User) {
     };
   }, [room.id, user.id, user.name]);
 
+  //remove expired caption lines; only runs while there is something on screen
+  const hasCaptions = captions.length > 0;
+  useEffect(() => {
+    if (!hasCaptions) {
+      return;
+    }
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setCaptions((old) => {
+        const kept = old.filter((line) => line.expiresAt > now);
+        return kept.length === old.length ? old : kept;
+      });
+    }, 500);
+    return () => clearInterval(timer);
+  }, [hasCaptions]);
+
   async function sendChat(text: string) {
     const socket = socketRef.current;
     if (!socket) {
@@ -277,6 +330,7 @@ export function useCall(room: Room, user: User) {
     remoteTracks,
     localStream,
     messages,
+    captions,
     sendChat,
   };
 }

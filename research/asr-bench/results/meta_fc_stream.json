@@ -1,0 +1,8 @@
+{
+  "model": "fc_stream",
+  "runtime": "sherpa-onnx cpu 4 threads, greedy, fp32",
+  "load_sec": 2.7,
+  "rtf": 0.108,
+  "vram_peak_mb": 0,
+  "clips": 160
+}

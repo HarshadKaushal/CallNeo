@@ -4,6 +4,7 @@ import {
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -11,6 +12,7 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { MediasoupService } from '../mediasoup/mediasoup.service.js';
+import { CaptionsService } from '../captions/captions.service.js';
 import { RoomService } from '../rooms/room.service.js';
 import { CORS_ORIGINS, errorMessage, validationPipeOptions } from '../common/http.config.js';
 import { JoinCallDto } from './dto/join-call.dto.js';
@@ -49,7 +51,7 @@ function requireRoom(socket: Socket): string {
       }),
   }),
 )
-export class CallGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class CallGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(CallGateway.name);
 
   @WebSocketServer()
@@ -58,7 +60,15 @@ export class CallGateway implements OnGatewayConnection, OnGatewayDisconnect {
   constructor(
     private readonly rooms: RoomService,
     private readonly mediasoup: MediasoupService,
+    private readonly captions: CaptionsService,
   ) { }
+
+  //captions come back from the caption service tagged with the speaker; send them to everyone in the room
+  afterInit() {
+    this.captions.onCaption(({ roomId, ...caption }) => {
+      this.server.to(roomId).emit('caption', caption);
+    });
+  }
 
   handleConnection(socket: Socket) {
     this.logger.log(`socket ${socket.id} connected`);
@@ -116,6 +126,7 @@ export class CallGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
     this.mediasoup.closePeer(socket.id);
+    this.captions.stopStreamsFor(socket.id);
     socket.to(roomId).emit('peer-left', {
       socketId: socket.id,
       userId: socket.data.userId,
@@ -165,6 +176,16 @@ export class CallGateway implements OnGatewayConnection, OnGatewayDisconnect {
         userId: socket.data.userId,
         kind: producer.kind,
       });
+
+      //not awaited: the browser's produce must not wait for (or fail because of) the caption service
+      if (producer.kind === 'audio') {
+        void this.captions.startStream(producer.id, {
+          roomId,
+          socketId: socket.id,
+          userId: socket.data.userId,
+          userName: socket.data.userName || 'Unknown',
+        });
+      }
 
       return { id: producer.id };
     });

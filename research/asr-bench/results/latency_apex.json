@@ -1,0 +1,8 @@
+{
+  "model": "apex",
+  "step": 1.0,
+  "clips": 12,
+  "first_partial_s": 2.75,
+  "stable_lag_s": 4.77,
+  "final_after_speech_end_s": 3.1
+}

@@ -1,0 +1,10 @@
+{
+  "model": "turbo",
+  "runtime": "ctranslate2 int8_float16, greedy",
+  "load_sec": 1.7,
+  "rtf": 0.311,
+  "vram_peak_mb": 1691,
+  "vram_base_mb": 383,
+  "vram_model_mb": 1308,
+  "clips": 160
+}

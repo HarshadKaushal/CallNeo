@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { RoomModule } from './rooms/room.module.js';
 import { MediasoupModule  } from './mediasoup/mediasoup.module.js';
 import { CallModule } from './call/call.module.js';
+import { CaptionsModule } from './captions/captions.module.js';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { CallModule } from './call/call.module.js';
     AuthModule, // auth lives here now
     RoomModule,
     MediasoupModule,
+    CaptionsModule,
     CallModule,
   ],
   controllers: [AppController],

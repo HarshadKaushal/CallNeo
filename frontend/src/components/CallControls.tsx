@@ -1,9 +1,20 @@
 import { useState } from "react";
-import { MicIcon, MicOffIcon, PhoneOffIcon, VideoIcon, VideoOffIcon } from "./icons";
+import {
+  CaptionsIcon,
+  CaptionsOffIcon,
+  MicIcon,
+  MicOffIcon,
+  PhoneOffIcon,
+  VideoIcon,
+  VideoOffIcon,
+} from "./icons";
 
 type CallControlsProps = {
   localStream: MediaStream | null;
   onLeave: () => void;
+  // captions on/off only hides the overlay on this screen; others still get them
+  captionsOn: boolean;
+  onToggleCaptions: () => void;
 };
 
 // flips the first track of the given kind on/off and returns its new state
@@ -18,7 +29,12 @@ function toggleTrack(stream: MediaStream, kind: "audio" | "video") {
   return track.enabled;
 }
 
-export default function CallControls({ localStream, onLeave }: CallControlsProps) {
+export default function CallControls({
+  localStream,
+  onLeave,
+  captionsOn,
+  onToggleCaptions,
+}: CallControlsProps) {
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
 
@@ -55,6 +71,16 @@ export default function CallControls({ localStream, onLeave }: CallControlsProps
         title={camOn ? "Turn off camera" : "Turn on camera"}
       >
         {camOn ? <VideoIcon /> : <VideoOffIcon />}
+      </button>
+      <button
+        type="button"
+        className={captionsOn ? "ctrl-btn" : "ctrl-btn off"}
+        onClick={onToggleCaptions}
+        aria-pressed={captionsOn}
+        aria-label={captionsOn ? "Hide captions" : "Show captions"}
+        title={captionsOn ? "Hide captions" : "Show captions"}
+      >
+        {captionsOn ? <CaptionsIcon /> : <CaptionsOffIcon />}
       </button>
       <button
         type="button"
