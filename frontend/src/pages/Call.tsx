@@ -14,8 +14,17 @@ type CallProps = {
 };
 
 export default function Call({ room, user, onLeave }: CallProps) {
-  const { error, status, peers, remoteTracks, localStream, messages, captions, transcript, sendChat } =
-    useCall(room, user);
+  const {
+    error,
+    status,
+    peers,
+    remoteTracks,
+    localStream,
+    messages,
+    captions,
+    transcript,
+    sendChat,
+  } = useCall(room, user);
   const [captionsOn, setCaptionsOn] = useState(true);
 
   //the peers state contains the information about the participants(socketId and userId)
@@ -26,7 +35,11 @@ export default function Call({ room, user, onLeave }: CallProps) {
   }
 
   // captions and transcript lines carry the speaker's name from the server; nameOf is the fallback
-  function captionName(caption: { socketId: string; userId: string; userName: string }) {
+  function captionName(caption: {
+    socketId: string;
+    userId: string;
+    userName: string;
+  }) {
     if (caption.userId === user.id) return "You";
     return caption.userName || nameOf(caption.socketId);
   }
@@ -97,7 +110,9 @@ export default function Call({ room, user, onLeave }: CallProps) {
         />
       </div>
 
-      {captionsOn && <CaptionsOverlay captions={captions} nameOf={captionName} />}
+      {captionsOn && (
+        <CaptionsOverlay captions={captions} nameOf={captionName} />
+      )}
 
       <CallControls
         localStream={localStream}

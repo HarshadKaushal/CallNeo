@@ -155,6 +155,8 @@ export class CallGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     const remaining = await this.server.in(roomId).fetchSockets();
     if (remaining.length === 0) {
       this.mediasoup.closeRouter(roomId);
+      //handles memory leaks because a last final transcript recieves after avg of 15 sec 
+      // and if everyone leaves the transcript will be in memory for ever 
       this.transcript.clear(roomId);
     }
   }

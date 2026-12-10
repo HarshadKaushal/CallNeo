@@ -38,7 +38,11 @@ export default function SidePanel({
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "chat", label: "Chat", icon: <ChatIcon size={16} /> },
-    { id: "transcript", label: "Transcript", icon: <TranscriptIcon size={16} /> },
+    {
+      id: "transcript",
+      label: "Transcript",
+      icon: <TranscriptIcon size={16} />,
+    },
   ];
 
   return (
@@ -65,8 +69,19 @@ export default function SidePanel({
         })}
       </div>
 
-      <div className="panel-pane" role="tabpanel" id="pane-chat" aria-labelledby="tab-chat" hidden={tab !== "chat"}>
-        <ChatPanel messages={messages} onSend={onSend} currentUserId={currentUserId} active={tab === "chat"} />
+      <div
+        className="panel-pane"
+        role="tabpanel"
+        id="pane-chat"
+        aria-labelledby="tab-chat"
+        hidden={tab !== "chat"}
+      >
+        <ChatPanel
+          messages={messages}
+          onSend={onSend}
+          currentUserId={currentUserId}
+          active={tab === "chat"}
+        />
       </div>
       <div
         className="panel-pane"

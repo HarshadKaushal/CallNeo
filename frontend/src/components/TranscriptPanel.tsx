@@ -12,19 +12,29 @@ type TranscriptPanelProps = {
 };
 
 function timeOf(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 }
 
 // plain-text transcript for the download: one "[time] Name: text" line per utterance
 function transcriptText(entries: TranscriptEntry[], roomCode: string) {
-  const day = entries.length ? new Date(entries[0].startedAt).toLocaleDateString() : "";
+  const day = entries.length
+    ? new Date(entries[0].startedAt).toLocaleDateString()
+    : "";
   const header = `CallNeo transcript, room ${roomCode}, ${day}`;
-  const lines = entries.map((e) => `[${timeOf(e.startedAt)}] ${e.userName}: ${e.text}`);
+  const lines = entries.map(
+    (e) => `[${timeOf(e.startedAt)}] ${e.userName}: ${e.text}`,
+  );
   return [header, "", ...lines, ""].join("\n");
 }
 
 function download(entries: TranscriptEntry[], roomCode: string) {
-  const blob = new Blob([transcriptText(entries, roomCode)], { type: "text/plain;charset=utf-8" });
+  const blob = new Blob([transcriptText(entries, roomCode)], {
+    type: "text/plain;charset=utf-8",
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
@@ -36,7 +46,12 @@ function download(entries: TranscriptEntry[], roomCode: string) {
 
 // transcript body (log + download). SidePanel provides the box and the tab header.
 // lines are what Apex finalised after each pause, so they arrive ~3 s after someone stops talking
-export default function TranscriptPanel({ entries, nameOf, roomCode, active = true }: TranscriptPanelProps) {
+export default function TranscriptPanel({
+  entries,
+  nameOf,
+  roomCode,
+  active = true,
+}: TranscriptPanelProps) {
   const logRef = useRef<HTMLOListElement>(null);
   // follow new lines only while the reader is at the bottom, so scrolling back to read is not interrupted
   const atBottom = useRef(true);
@@ -59,7 +74,8 @@ export default function TranscriptPanel({ entries, nameOf, roomCode, active = tr
   function onScroll() {
     const log = logRef.current;
     if (log) {
-      atBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      atBottom.current =
+        log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     }
   }
 
@@ -68,14 +84,17 @@ export default function TranscriptPanel({ entries, nameOf, roomCode, active = tr
       <ol className="transcript-log" ref={logRef} onScroll={onScroll}>
         {entries.length === 0 ? (
           <li className="chat-empty">
-            Nothing transcribed yet. What people say appears here a few seconds after each pause.
+            Nothing transcribed yet. What people say appears here a few seconds
+            after each pause.
           </li>
         ) : (
           entries.map((entry) => (
             <li key={entry.id} className="transcript-line">
               <div className="transcript-meta">
                 <span className="transcript-name">{nameOf(entry)}</span>
-                <time dateTime={entry.startedAt}>{timeOf(entry.startedAt)}</time>
+                <time dateTime={entry.startedAt}>
+                  {timeOf(entry.startedAt)}
+                </time>
               </div>
               <p className="transcript-text">{entry.text}</p>
             </li>

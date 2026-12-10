@@ -35,13 +35,13 @@ export type RemoteTrack = {
 //one caption line from the caption service. live text (isFinal false) may still change;
 //the final with the same segmentId replaces it. an empty final means "drop this line"
 export type Caption = {
-  socketId: string;
+  socketId: string; //which connnection spoke
   userId: string;
-  userName: string;
-  segmentId: number;
+  userName: string; //shown on screen
+  segmentId: number; //which sentence
   text: string;
-  isFinal: boolean;
-  startedAt: string; // ISO time the utterance's speech began
+  isFinal: boolean; //false=grey live text, true = settled text(whisper)
+  startedAt: string; // ISO time the utterance's speech began 
 };
 
 // one finished utterance in the meeting transcript (finals only), kept by the server for the call

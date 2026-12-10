@@ -5,7 +5,15 @@ import { Device } from "mediasoup-client";
 import type { types } from "mediasoup-client";
 import { errorText, API_URL } from "../lib/api";
 import { ack } from "../lib/socket";
-import type { Caption, ChatMessage, Peer, RemoteTrack, Room, TranscriptEntry, User } from "../lib/types";
+import type {
+  Caption,
+  ChatMessage,
+  Peer,
+  RemoteTrack,
+  Room,
+  TranscriptEntry,
+  User,
+} from "../lib/types";
 
 //a caption line on screen. shownAt orders the lines; expiresAt is when it disappears
 export type CaptionLine = Caption & { shownAt: number; expiresAt: number };
@@ -17,7 +25,10 @@ const CAPTION_LINES_PER_SPEAKER = 3; //the live line plus the last two finals
 //puts a caption into the list: replaces the line with the same speaker and segment,
 //drops it when the final is empty, and keeps only the newest few lines per speaker
 //adds or replaces a transcript line, keeping the list in speech order
-function upsertTranscript(entries: TranscriptEntry[], entry: TranscriptEntry): TranscriptEntry[] {
+function upsertTranscript(
+  entries: TranscriptEntry[],
+  entry: TranscriptEntry,
+): TranscriptEntry[] {
   return [...entries.filter((e) => e.id !== entry.id), entry].sort((a, b) =>
     a.startedAt.localeCompare(b.startedAt),
   );
@@ -40,9 +51,10 @@ function upsertCaption(lines: CaptionLine[], caption: Caption): CaptionLine[] {
   const speaker = [...rest.filter((l) => l.socketId === caption.socketId), line]
     .sort((a, b) => a.shownAt - b.shownAt)
     .slice(-CAPTION_LINES_PER_SPEAKER);
-  return [...rest.filter((l) => l.socketId !== caption.socketId), ...speaker].sort(
-    (a, b) => a.shownAt - b.shownAt,
-  );
+  return [
+    ...rest.filter((l) => l.socketId !== caption.socketId),
+    ...speaker,
+  ].sort((a, b) => a.shownAt - b.shownAt);
 }
 
 // owns the whole call lifecycle: signaling socket, mediasoup device and transports,
@@ -217,7 +229,10 @@ export function useCall(room: Room, user: User) {
       setPeers(joined.peers);
       //what was said before we joined; lines that arrived meanwhile are kept too
       setTranscript((old) =>
-        (joined.transcript as TranscriptEntry[] | undefined ?? []).reduce(upsertTranscript, old),
+        ((joined.transcript as TranscriptEntry[] | undefined) ?? []).reduce(
+          upsertTranscript,
+          old,
+        ),
       );
 
       // second load the device
