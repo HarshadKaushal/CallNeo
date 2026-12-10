@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CallNeo: how a call works, end to end</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #1c2330; --muted: #5d6779; --line: #cfd6e2; --bg: #f6f8fb; --card: #fff;
+    --sio: #2563eb;     /* socket.io signaling */
+    --rtc: #16a34a;     /* WebRTC media */
+    --rtp: #ea580c;     /* plain RTP over UDP */
+    --pyws: #7c3aed;    /* backend <-> python websocket */
+    --rest: #0f766e;    /* REST / database */
+    --pipe: #64748b;    /* local pipes / internal */
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 44px 0 6px; padding-top: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 6px; }
+  p { margin: 6px 0 12px; }
+  .sub { color: var(--muted); margin-bottom: 20px; }
+  code, .ref { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+  code { background: #eaeef5; padding: 1px 5px; border-radius: 4px; }
+  .ref { color: var(--muted); }
+
+  /* legend */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; font-size: 13px; }
+  .legend span::before { content: ""; display: inline-block; width: 22px; height: 3px; margin-right: 6px; vertical-align: middle; background: currentColor; }
+  .c-sio { color: var(--sio); } .c-rtc { color: var(--rtc); } .c-rtp { color: var(--rtp); }
+  .c-pyws { color: var(--pyws); } .c-rest { color: var(--rest); } .c-pipe { color: var(--pipe); }
+
+  /* big picture */
+  .map { display: grid; grid-template-columns: 1fr 1.5fr 1.15fr; gap: 14px; align-items: stretch; margin-top: 14px; }
+  .box { background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .box h4 { margin: 0 0 6px; font-size: 14px; }
+  .box ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+  .box .inner { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; background: #fafbfd; }
+  .box .inner h5 { margin: 0 0 3px; font-size: 13px; }
+  .box .inner p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  .col > .box { flex: 1; }
+  .browser { border-color: #93c5fd; } .nest { border-color: #a5b4fc; } .py { border-color: #c4b5fd; } .db { border-color: #99f6e4; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13.5px; margin-top: 14px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #eef2f8; font-size: 12.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td.k { font-weight: 700; white-space: nowrap; }
+
+  /* step header */
+  .step { display: flex; gap: 12px; align-items: baseline; margin-top: 34px; }
+  .step .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; text-align: center; line-height: 30px; font-weight: 700; }
+  .step h2 { margin: 0; padding: 0; }
+  .why { margin: 4px 0 14px 42px; color: var(--muted); }
+
+  /* sequence diagrams */
+  .seq { --n: 3; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 10px 14px; margin: 10px 0 8px; overflow-x: auto; }
+  .seq > .inner { min-width: 720px; }
+  .heads, .row { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
+  .heads div { text-align: center; font-weight: 700; font-size: 13px; padding: 6px 6px; margin: 0 6px 6px; border-radius: 6px; background: #eef2f8; border: 1px solid var(--line); }
+  .heads small { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; }
+  .body { position: relative; }
+  .lanes { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); pointer-events: none; }
+  .lanes b { position: relative; }
+  .lanes b::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px dashed #dbe1ec; }
+  .row { position: relative; margin: 2px 0; min-height: 52px; align-items: end; }
+  .m { margin: 0 calc(50% / var(--k)); text-align: center; padding-bottom: 7px; position: relative; }
+  .m span { display: inline-block; background: var(--card); padding: 0 8px; font-size: 13px; font-weight: 600; max-width: 100%; }
+  .m small { display: block; background: var(--card); font-size: 11.5px; color: var(--muted); font-weight: 400; margin: 0 auto; width: fit-content; max-width: 100%; padding: 0 6px; }
+  .m i { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+  .m i::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 9px solid currentColor; border-right: 0; }
+  .m.back i::after { right: auto; left: -1px; border-left: 0; border-right: 9px solid currentColor; }
+  .m.dbl i::before { content: ""; position: absolute; left: -1px; top: -4px; border: 5px solid transparent; border-right: 9px solid currentColor; border-left: 0; }
+  .m.dash i { background: repeating-linear-gradient(90deg, currentColor 0 7px, transparent 7px 12px); }
+  .m.self { margin: 0 6px; padding-bottom: 0; }
+  .m.self i { display: none; }
+  .m.self .note { display: block; background: #fff8e1; border: 1px solid #f3dc8a; border-radius: 6px; padding: 5px 8px; font-size: 12px; text-align: left; color: #4a3b00; font-weight: 400; }
+  .m.self .note b { font-weight: 700; }
+  .row.gap { min-height: 8px; }
+  .num { display: inline-block; width: 18px; height: 18px; line-height: 18px; border-radius: 50%; background: currentColor; margin-right: 5px; text-align: center; font-size: 11px; }
+  .num em { font-style: normal; color: #fff; }
+
+  .callout { background: #fff8e1; border: 1px solid #f3dc8a; border-radius: 8px; padding: 10px 14px; font-size: 14px; margin: 10px 0; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .toc { columns: 2; font-size: 14px; margin: 10px 0 0; padding-left: 18px; }
+  @media (max-width: 800px) { .map, .twocol { grid-template-columns: 1fr; } .toc { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>CallNeo: how a call works, end to end</h1>
+<p class="sub">Browser, NestJS backend (with mediasoup inside it), Postgres, and the Python caption service. Every arrow below is a real message or code call in the repo; file references are in grey.</p>
+
+<ol class="toc">
+  <li><a href="#map">The big picture and the 6 channels</a></li>
+  <li><a href="#s1">Step 1: Join (signaling)</a></li>
+  <li><a href="#s2">Step 2: Open transports (the media pipes)</a></li>
+  <li><a href="#s3">Step 3: Produce and consume (media flows)</a></li>
+  <li><a href="#cap">Bonus A: how audio gets to Python</a></li>
+  <li><a href="#res">Bonus B: how captions get back to the screen</a></li>
+  <li><a href="#leave">Leaving, and cleanup</a></li>
+</ol>
+
+<div class="legend">
+  <span class="c-rest">REST / SQL</span>
+  <span class="c-sio">socket.io (signaling, TCP)</span>
+  <span class="c-rtc">WebRTC (audio and video, UDP)</span>
+  <span class="c-rtp">plain RTP over UDP (localhost)</span>
+  <span class="c-pyws">WebSocket to Python (JSON, TCP)</span>
+  <span class="c-pipe">pipe / function call inside one process</span>
+</div>
+
+<!-- ============================================================ BIG PICTURE -->
+<h2 id="map">The big picture</h2>
+<p>Two things travel separately in a call. <b>Signaling</b> is small JSON ("I want to join", "here is my transport") over socket.io. <b>Media</b> is the real audio and video, over WebRTC straight to mediasoup. Socket.io never carries audio.</p>
+
+<div class="map">
+  <div class="col">
+    <div class="box browser">
+      <h4>Browser (React, <span class="ref">frontend/src</span>)</h4>
+      <ul>
+        <li><code>useCall.ts</code> runs the whole call</li>
+        <li><code>io(API_URL)</code>: the socket.io client</li>
+        <li><code>mediasoup-client</code> <code>Device</code>, send transport, recv transport</li>
+        <li><code>getUserMedia</code>: mic and camera</li>
+        <li>UI: video tiles, <code>CaptionsOverlay</code>, Chat | Transcript panel</li>
+      </ul>
+    </div>
+    <div class="box db">
+      <h4>Postgres</h4>
+      <ul><li>users, rooms, participants (Sequelize, <span class="ref">@callneo/database</span>)</li></ul>
+    </div>
+  </div>
+
+  <div class="box nest">
+    <h4>NestJS backend, port 5000 (<span class="ref">backend/src</span>)</h4>
+    <div class="inner"><h5>REST controllers</h5><p><code>/auth</code> (signup, login), <code>/rooms</code> (create, join, by code), <code>/mediasoup/health</code></p></div>
+    <div class="inner"><h5>CallGateway (socket.io)</h5><p><code>join, leave, create-transport, connect-transport, produce, consume, resume-consumer, chat-message</code>. Pushes <code>peer-joined, peer-left, new-producer, consumer-closed, caption, transcript-line, chat-message</code></p></div>
+    <div class="inner"><h5>MediasoupService</h5><p>One <b>worker</b> (a C++ process). One <b>router per room</b>. Per user: send and recv <b>WebRtcTransports</b>, <b>producers</b> (their mic and camera), <b>consumers</b> (copies of others' media). Per audio producer: one extra <b>PlainTransport</b> for captions.</p></div>
+    <div class="inner"><h5>CaptionsService + TranscriptService</h5><p>WebSocket <b>client</b> to Python. Keeps a map streamId (producer id) to speaker. Fans captions out to handlers. Keeps the per-room transcript in memory.</p></div>
+    <div class="inner"><h5>RoomService</h5><p>Who is allowed in which room (<code>isParticipant</code>).</p></div>
+  </div>
+
+  <div class="box py">
+    <h4>Python caption service, <span class="ref">captions/</span></h4>
+    <div class="inner"><h5>server.py</h5><p>WebSocket <b>server</b> on <code>127.0.0.1:5100</code>. Understands <code>open</code> and <code>close</code>.</p></div>
+    <div class="inner"><h5>rtp_input.py</h5><p>Per stream: picks a UDP port (5200 up), writes an SDP file, runs <b>ffmpeg</b>, which decodes Opus to 16 kHz mono PCM.</p></div>
+    <div class="inner"><h5>engine.py</h5><p>Cuts audio into utterances. Live text from Nemotron (CPU). Final text from Apex (GPU). Sends back <code>caption</code> messages.</p></div>
+  </div>
+</div>
+
+<h3>The 6 channels</h3>
+<table>
+  <tr><th>#</th><th>Between</th><th>Protocol</th><th>Carries</th></tr>
+  <tr><td class="k c-rest">1</td><td>Browser ↔ Nest</td><td>HTTP REST, port 5000</td><td>signup / login, create room, join room, look up room by code</td></tr>
+  <tr><td class="k c-sio">2</td><td>Browser ↔ Nest gateway</td><td>socket.io (WebSocket over TCP), port 5000</td><td>all signaling, chat, and the results coming back (<code>caption</code>, <code>transcript-line</code>)</td></tr>
+  <tr><td class="k c-rtc">3</td><td>Browser ↔ mediasoup worker</td><td>WebRTC: ICE + DTLS + SRTP, UDP (TCP fallback), ports 4000 to 40100</td><td>the real audio and video, both directions</td></tr>
+  <tr><td class="k c-rtp">4</td><td>mediasoup → ffmpeg</td><td>plain RTP over UDP, <code>127.0.0.1:5200+</code> (RTCP on port+1)</td><td>a copy of each speaker's Opus audio, one way</td></tr>
+  <tr><td class="k c-pyws">5</td><td>Nest ↔ Python</td><td>WebSocket, <code>ws://127.0.0.1:5100</code></td><td>JSON only: <code>open</code>, <code>opened</code>, <code>close</code>, <code>error</code>, <code>caption</code></td></tr>
+  <tr><td class="k c-rest">6</td><td>Nest ↔ Postgres</td><td>SQL via Sequelize</td><td>users, rooms, participants</td></tr>
+</table>
+<p class="ref" style="margin-top:8px">Python and the Node backend must run on the same machine, because channel 4 and 5 use 127.0.0.1.</p>
+
+
+<!-- ============================================================ STEP 1 -->
+<div class="step" id="s1"><div class="n">1</div><h2>Join (signaling)</h2></div>
+<p class="why">Goal: get into the room's socket.io room, and learn what the room's router supports. Nothing is sent or received as media yet. (Before this page, the REST calls in channel 1 created or found the room and the participant record.)</p>
+
+<div class="seq" style="--n:4"><div class="inner">
+  <div class="heads">
+    <div>Browser<small>useCall.ts</small></div>
+    <div>Gateway<small>call.gateway.ts</small></div>
+    <div>RoomService<small>→ Postgres</small></div>
+    <div>MediasoupService<small>router</small></div>
+  </div>
+  <div class="body">
+    <div class="lanes"><b></b><b></b><b></b><b></b></div>
+
+    <div class="row"><div class="m c-sio" style="grid-column:1/3;--k:2"><span>1  connect</span><small>io(API_URL), socket.io handshake</small><i></i></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:1/3;--k:2"><span>2  join</span><small>{ roomId, userId, userName }</small><i></i></div></div>
+    <div class="row"><div class="m c-rest" style="grid-column:2/4;--k:2"><span>3  isParticipant(roomId, userId)</span><small>allowed to enter this room?</small><i></i></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:2/5;--k:3"><span>4  getOrCreateRouter(roomId)</span><small>first person in creates the router, others reuse it</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:2/3;--k:1"><div class="note"><b>Gateway</b> stores roomId, userId, userName on <code>socket.data</code> and joins the socket.io room. The browser never sends the roomId again.</div></div></div>
+    <div class="row"><div class="m c-sio back" style="grid-column:1/3;--k:2"><span>5  ack: rtpCapabilities, peers, producers, transcript</span><small>the room's codecs, who is here, who is already producing, what was said so far</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:1/2;--k:1"><div class="note"><b>Browser</b> <code>device.load({ routerRtpCapabilities })</code>. Now it knows which codecs (Opus, VP8) the server accepts.</div></div></div>
+  </div>
+  <p class="ref" style="margin:8px 6px 0">Also in step 2: the gateway emits <code>peer-joined</code> to everyone else already in the room. &nbsp; <span class="ref">call.gateway.ts:92-126, mediasoup.service.ts:41</span></p>
+</div></div>
+
+
+<!-- ============================================================ STEP 2 -->
+<div class="step" id="s2"><div class="n">2</div><h2>Open transports (the media pipes)</h2></div>
+<p class="why">Goal: build two WebRTC connections per user. A <b>recv</b> transport (media from others comes down it) and a <b>send</b> transport (my mic and camera go up it). The browser asks over socket.io, mediasoup creates its half, the browser builds the matching half, then they finish a DTLS handshake directly.</p>
+
+<div class="seq" style="--n:3"><div class="inner">
+  <div class="heads">
+    <div>Browser</div>
+    <div>Gateway</div>
+    <div>mediasoup router / worker</div>
+  </div>
+  <div class="body">
+    <div class="lanes"><b></b><b></b><b></b></div>
+
+    <div class="row"><div class="m c-sio" style="grid-column:1/3;--k:2"><span>1  create-transport { direction: "recv" }</span><small>then the same again with "send"</small><i></i></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:2/4;--k:2"><span>2  createWebRtcTransport(roomId, socketId, direction)</span><small>listens on UDP+TCP, ports 4000-40100</small><i></i></div></div>
+    <div class="row"><div class="m c-sio back" style="grid-column:1/3;--k:2"><span>3  ack: id, iceParameters, iceCandidates, dtlsParameters</span><small>the 4 things the browser needs to build its side</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:1/2;--k:1"><div class="note"><b>Browser</b> <code>device.createRecvTransport(params)</code> and <code>createSendTransport(params)</code></div></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:1/3;--k:2"><span>4  connect-transport { transportId, dtlsParameters }</span><small>fires automatically the first time the transport is used</small><i></i></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:2/4;--k:2"><span>5  transport.connect(dtlsParameters)</span><small>server side finishes its half of the DTLS handshake</small><i></i></div></div>
+    <div class="row"><div class="m c-rtc dbl" style="grid-column:1/4;--k:3"><span>6  ICE + DTLS directly between browser and mediasoup</span><small>this is the WebRTC link. It does not go through socket.io</small><i></i></div></div>
+  </div>
+  <p class="ref" style="margin:8px 6px 0">Handlers: <span class="ref">call.gateway.ts:164-185</span>, <span class="ref">mediasoup.service.ts:80</span>. Browser side: <span class="ref">useCall.ts:244-273</span></p>
+</div></div>
+
+
+<!-- ============================================================ STEP 3 -->
+<div class="step" id="s3"><div class="n">3</div><h2>Produce and consume (media flows)</h2></div>
+<p class="why">Goal: Alice's mic reaches Bob. Alice <b>produces</b> (uploads). The router makes a <b>consumer</b> for each other person (a copy). Bob's browser asks for the consumer, and plays it. Same router for both, which is why a room equals a router.</p>
+
+<h3>3a. Alice produces</h3>
+<div class="seq" style="--n:4"><div class="inner">
+  <div class="heads">
+    <div>Alice's browser</div>
+    <div>Gateway</div>
+    <div>mediasoup router</div>
+    <div>Bob's browser</div>
+  </div>
+  <div class="body">
+    <div class="lanes"><b></b><b></b><b></b><b></b></div>
+
+    <div class="row"><div class="m self" style="grid-column:1/2;--k:1"><div class="note"><code>getUserMedia({audio, video})</code> returns tracks. Then <code>send.produce({ track })</code> for each.</div></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:1/3;--k:2"><span>1  produce { transportId, kind, rtpParameters }</span><small>sent through the "produce" event of the send transport</small><i></i></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:2/4;--k:2"><span>2  transport.produce(...)</span><small>checks the codec against the router, creates a producer</small><i></i></div></div>
+    <div class="row"><div class="m c-sio back" style="grid-column:1/3;--k:2"><span>3  ack: { id }</span><small>the producer id; Alice's browser uses it to finish produce()</small><i></i></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:2/5;--k:3"><span>4  new-producer { producerId, socketId, userId, kind }</span><small>to everyone else in the room (socket.to(roomId))</small><i></i></div></div>
+    <div class="row"><div class="m c-rtc" style="grid-column:1/4;--k:3"><span>5  Alice's audio and video packets flow up</span><small>WebRTC, over the send transport from step 2</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:2/3;--k:1"><div class="note">If <code>kind === "audio"</code> the gateway also calls <code>captions.startStream()</code>, not awaited. See <a href="#cap">Bonus A</a>.</div></div></div>
+  </div>
+  <p class="ref" style="margin:8px 6px 0"><span class="ref">call.gateway.ts:187-211</span>, <span class="ref">mediasoup.service.ts:174</span></p>
+</div></div>
+
+<h3>3b. Bob consumes</h3>
+<div class="seq" style="--n:4"><div class="inner">
+  <div class="heads">
+    <div>Alice's browser</div>
+    <div>Gateway</div>
+    <div>mediasoup router</div>
+    <div>Bob's browser</div>
+  </div>
+  <div class="body">
+    <div class="lanes"><b></b><b></b><b></b><b></b></div>
+
+    <div class="row"><div class="m self" style="grid-column:4/5;--k:1"><div class="note">Bob gets <code>new-producer</code>. If he joined later, the producers came in the <code>join</code> reply instead (<code>waitingProducers</code> if his recv transport is not ready yet).</div></div></div>
+    <div class="row"><div class="m c-sio back" style="grid-column:2/5;--k:3"><span>1  consume { transportId, producerId, rtpCapabilities }</span><small>sent by Bob; drawn right to left = from Bob to the gateway</small><i></i></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:2/4;--k:2"><span>2  router.canConsume() then transport.consume({ paused: true })</span><small>producer must be in the same room; Bob's device must be able to play it</small><i></i></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:2/5;--k:3"><span>3  ack: id, producerId, kind, rtpParameters</span><small>the consumer description, back to Bob</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:4/5;--k:1"><div class="note"><code>recvTransport.consume(data)</code> creates the browser consumer. Its <code>track</code> goes into a <code>MediaStream</code> and onto a video tile.</div></div></div>
+    <div class="row"><div class="m c-sio back" style="grid-column:2/5;--k:3"><span>4  resume-consumer { consumerId }</span><small>consumer was created paused so Bob is ready before packets arrive</small><i></i></div></div>
+    <div class="row"><div class="m c-rtc" style="grid-column:3/5;--k:2"><span>5  Alice's audio and video packets flow down to Bob</span><small>WebRTC, over Bob's recv transport</small><i></i></div></div>
+  </div>
+  <p class="ref" style="margin:8px 6px 0">Every other person in the room gets their own copy the same way. <span class="ref">call.gateway.ts:213-240</span>, <span class="ref">mediasoup.service.ts:200-241</span>, <span class="ref">useCall.ts:121-154</span></p>
+</div></div>
+
+<div class="callout"><b>That is the whole call.</b> Join, open transports, produce, consume. Everything after this is captions and cleanup.</div>
+
+
+<!-- ============================================================ CAPTIONS: audio to python -->
+<h2 id="cap">Bonus A: how audio gets to Python</h2>
+<p>Python is not on the browser's path at all. When an <b>audio</b> producer is created (step 3a), the backend adds <b>one more consumer</b> on the same router. That consumer is not a person; it is a <code>PlainTransport</code> that sends plain RTP to a local UDP port where ffmpeg is waiting. It follows the same 3-step shape: ask, answer, send.</p>
+
+<div class="seq" style="--n:4"><div class="inner">
+  <div class="heads">
+    <div>CaptionsService<small>in Nest</small></div>
+    <div>mediasoup router</div>
+    <div>Python server.py<small>+ rtp_input.py</small></div>
+    <div>ffmpeg<small>child of Python</small></div>
+  </div>
+  <div class="body">
+    <div class="lanes"><b></b><b></b><b></b><b></b></div>
+
+    <div class="row"><div class="m self" style="grid-column:1/2;--k:1"><div class="note"><b>startStream(producerId, meta)</b> saves who is speaking: roomId, socketId, userId, userName. Key = producer id = <code>streamId</code>.</div></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:1/3;--k:2"><span>0  captionPayloadType(producerId)</span><small>reads Opus' RTP payload number from the router (e.g. 111)</small><i></i></div></div>
+    <div class="row"><div class="m c-pyws" style="grid-column:1/4;--k:3"><span>1  OPEN  {"type":"open","streamId","payloadType"}</span><small>over the one long-lived WebSocket; the request waits up to 5 s for the reply</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:3/4;--k:1"><div class="note"><b>RtpInput</b>: <code>allocate_port()</code> takes a free even port pair (5200, 5202 ...), writes an <code>.sdp</code> file ("audio on 127.0.0.1:5200, Opus 48000/2") ...</div></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:3/5;--k:2"><span>2  starts ffmpeg -i stream.sdp</span><small>ffmpeg binds UDP 5200 and waits; output is 16 kHz mono PCM</small><i></i></div></div>
+    <div class="row"><div class="m c-pyws back" style="grid-column:1/4;--k:3"><span>3  OPENED  {"type":"opened","streamId","port":5200}</span><small>this resolves the waiting promise in <code>request()</code></small><i></i></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:1/3;--k:2"><span>4  createCaptionConsumer(producerId, 5200)</span><small>PlainTransport.connect(127.0.0.1:5200, rtcp 5201), then consume(producerId)</small><i></i></div></div>
+    <div class="row"><div class="m c-rtp" style="grid-column:2/5;--k:3"><span>5  RTP packets (Opus) over UDP to 127.0.0.1:5200</span><small>continuous, one way, no reply. Same audio that goes to the other participants</small><i></i></div></div>
+    <div class="row"><div class="m c-pipe back" style="grid-column:3/5;--k:2"><span>6  PCM on ffmpeg's stdout</span><small>int16 → float32, 1600 samples (100 ms) per chunk → <code>Segmenter.push()</code></small><i></i></div></div>
+  </div>
+  <p class="ref" style="margin:8px 6px 0"><span class="ref">captions.service.ts:100-186</span>, <span class="ref">mediasoup.service.ts:119-168</span>, <span class="ref">server.py:48-60</span>, <span class="ref">rtp_input.py:38, 133, 197</span></p>
+</div></div>
+
+<div class="twocol">
+  <div class="callout"><b>Why ffmpeg?</b> It does the RTP parsing, Opus decoding, stereo-to-mono and 48k-to-16k resampling. Python only ever sees clean float arrays.</div>
+  <div class="callout"><b>Why the handshake first?</b> ffmpeg must already be listening on the port before mediasoup sends the first packet, so the backend asks for the port and only then connects the transport.</div>
+</div>
+
+
+<!-- ============================================================ RESULTS -->
+<h2 id="res">Bonus B: how captions get back to the screen</h2>
+<p>Text does not follow the audio path. It returns over the Python WebSocket (channel 5), then out to every browser in the room over socket.io (channel 2). The registered callback is the one you looked at in <code>afterInit</code>.</p>
+
+<div class="seq" style="--n:4"><div class="inner">
+  <div class="heads">
+    <div>Python engine.py</div>
+    <div>CaptionsService</div>
+    <div>CallGateway</div>
+    <div>Every browser in the room</div>
+  </div>
+  <div class="body">
+    <div class="lanes"><b></b><b></b><b></b><b></b></div>
+
+    <div class="row"><div class="m self" style="grid-column:1/2;--k:1"><div class="note">Segmenter finds speech and pauses. <b>Nemotron</b> (CPU) gives <i>live</i> text, at most every 0.2 s. At a pause, <b>Apex</b> (GPU) gives the <i>final</i> text.</div></div></div>
+    <div class="row"><div class="m c-pyws" style="grid-column:1/3;--k:2"><span>1  {"type":"caption","streamId","segmentId","text","isFinal","startedAt"}</span><small>many live messages, then one final, all with the same segmentId</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:2/3;--k:1"><div class="note"><code>handleMessage</code> looks up the speaker by streamId, builds a <b>RoomCaption</b> (speaker info + text), then loops over the registered handlers.</div></div></div>
+    <div class="row"><div class="m c-pipe" style="grid-column:2/4;--k:2"><span>2  handler(roomCaption)</span><small>registered once in <code>afterInit()</code> through <code>onCaption()</code></small><i></i></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:3/5;--k:2"><span>3  emit "caption" to the room</span><small>roomId and streamId are removed first (destructuring)</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:3/4;--k:1"><div class="note">Only if <code>isFinal</code> and the text is not empty and the room still exists: <code>transcript.add()</code> stores it.</div></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:3/5;--k:2"><span>4  emit "transcript-line"</span><small>the finished utterance, with id <code>streamId:segmentId</code></small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:4/5;--k:1"><div class="note"><code>upsertCaption</code> updates the subtitle overlay (live line replaced by its final, expires after 6 s). <code>upsertTranscript</code> updates the Transcript tab.</div></div></div>
+  </div>
+  <p class="ref" style="margin:8px 6px 0"><span class="ref">captions.service.ts:260-294</span>, <span class="ref">call.gateway.ts:70-86</span>, <span class="ref">useCall.ts:20-45, 162-170</span></p>
+</div></div>
+
+
+<!-- ============================================================ LEAVE -->
+<h2 id="leave">Leaving, and cleanup</h2>
+<p>Whether the user presses leave or just closes the tab (<code>handleDisconnect</code>), the same <code>leaveRoom()</code> runs.</p>
+
+<div class="seq" style="--n:4"><div class="inner">
+  <div class="heads">
+    <div>Gateway</div>
+    <div>MediasoupService</div>
+    <div>CaptionsService → Python</div>
+    <div>Other browsers</div>
+  </div>
+  <div class="body">
+    <div class="lanes"><b></b><b></b><b></b><b></b></div>
+
+    <div class="row"><div class="m c-pipe" style="grid-column:1/3;--k:2"><span>1  closePeer(socketId)</span><small>closes the user's transports, producers, consumers</small><i></i></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:2/5;--k:3"><span>2  consumer-closed (per consumer of their producer)</span><small>others remove that video tile</small><i></i></div></div>
+    <div class="row"><div class="m c-pyws" style="grid-column:1/4;--k:3"><span>3  stopStreamsFor(socketId) → {"type":"close","streamId"}</span><small>Python kills ffmpeg, frees the UDP port, flushes one last final caption</small><i></i></div></div>
+    <div class="row"><div class="m c-sio" style="grid-column:1/5;--k:4"><span>4  peer-left { socketId, userId }</span><small>everyone else removes the person and their tracks</small><i></i></div></div>
+    <div class="row"><div class="m self" style="grid-column:1/2;--k:1"><div class="note">If nobody is left: <code>closeRouter(roomId)</code> and <code>transcript.clear(roomId)</code>.</div></div></div>
+  </div>
+  <p class="ref" style="margin:8px 6px 0"><span class="ref">call.gateway.ts:128-162</span>. A last final caption can arrive after the room has emptied; it is dropped because the router no longer exists (<span class="ref">call.gateway.ts:74</span>).</p>
+</div></div>
+
+<h2>One-paragraph summary</h2>
+<p>The browser captures mic and camera and uploads them over WebRTC to the room's mediasoup <b>router</b>; socket.io is used only to set that up (join, create and connect transports, produce, consume, resume). The router makes a <b>consumer</b> for every other participant, so everyone hears everyone. For each audio producer the router makes one extra consumer, a plain RTP/UDP feed to <b>ffmpeg</b> inside the Python service; the backend arranges the port over a separate WebSocket. Python turns the audio into live and final text and sends it back on that WebSocket; the backend broadcasts it to the room over socket.io, and the browser draws subtitles and a transcript.</p>
+
+</main>
+</body>
+</html>

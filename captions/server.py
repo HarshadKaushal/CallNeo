@@ -4,12 +4,13 @@
     service -> backend  {"type":"opened","streamId","port"}         send the stream's RTP there (RTCP on port+1)
     service -> backend  {"type":"error","streamId","error"}         open failed
     backend -> service  {"type":"close","streamId"}                 stop ffmpeg, flush a final
-    service -> backend  {"type":"caption","streamId","segmentId","text","isFinal"}
+    service -> backend  {"type":"caption","streamId","segmentId","text","isFinal","startedAt"}
+                     startedAt: epoch ms when the segment's speech began
 
 Streams belong to the connection that opened them; if it drops, they are closed.
 
 usage (from the repo root):
-    captions\\.venv\\Scripts\\python.exe -m captions.server [--port 5100] [--threads 4] [--no-apex]
+    captions\\.venv\\Scripts\\python.exe -m captions.server [--port 5100] [--threads 4] [--language hi] [--no-apex]
 """
 import argparse
 import asyncio
@@ -93,7 +94,7 @@ class Connection:
 
 
 async def main_async(a):
-    engine = await asyncio.to_thread(Engine, a.threads, a.pause, a.max_utt, not a.no_apex)
+    engine = await asyncio.to_thread(Engine, a.threads, a.pause, a.max_utt, not a.no_apex, a.language)
 
     async def handler(ws):
         await Connection(ws, engine).run()
@@ -110,6 +111,8 @@ def main():
     ap.add_argument("--threads", type=int, default=4, help="CPU threads for Nemotron")
     ap.add_argument("--pause", type=float, default=0.8, help="silence (s) that ends an utterance")
     ap.add_argument("--max-utt", type=float, default=15.0, help="force a final after this many seconds")
+    ap.add_argument("--language", default="hi",
+                    help='Nemotron language hint: "hi" (default; English words still come through) or "auto"')
     ap.add_argument("--no-apex", action="store_true", help="live text only; finals repeat it")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname).1s %(name)s: %(message)s",

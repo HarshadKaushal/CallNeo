@@ -5,10 +5,18 @@ import { Device } from "mediasoup-client";
 import type { types } from "mediasoup-client";
 import { errorText, API_URL } from "../lib/api";
 import { ack } from "../lib/socket";
-import type { Caption, ChatMessage, Peer, RemoteTrack, Room, User } from "../lib/types";
+import type {
+  Caption,
+  ChatMessage,
+  Peer,
+  RemoteTrack,
+  Room,
+  TranscriptEntry,
+  User,
+} from "../lib/types";
 
-//a caption line on screen. startedAt orders the lines; expiresAt is when it disappears
-export type CaptionLine = Caption & { startedAt: number; expiresAt: number };
+//a caption line on screen. shownAt orders the lines; expiresAt is when it disappears
+export type CaptionLine = Caption & { shownAt: number; expiresAt: number };
 
 const FINAL_CAPTION_MS = 6_000; //finals stay this long
 const LIVE_CAPTION_MS = 15_000; //live text whose final never came (caption service stopped)
@@ -16,6 +24,16 @@ const CAPTION_LINES_PER_SPEAKER = 3; //the live line plus the last two finals
 
 //puts a caption into the list: replaces the line with the same speaker and segment,
 //drops it when the final is empty, and keeps only the newest few lines per speaker
+//adds or replaces a transcript line, keeping the list in speech order
+function upsertTranscript(
+  entries: TranscriptEntry[],
+  entry: TranscriptEntry,
+): TranscriptEntry[] {
+  return [...entries.filter((e) => e.id !== entry.id), entry].sort((a, b) =>
+    a.startedAt.localeCompare(b.startedAt),
+  );
+}
+
 function upsertCaption(lines: CaptionLine[], caption: Caption): CaptionLine[] {
   const now = Date.now();
   const same = (line: CaptionLine) =>
@@ -27,15 +45,16 @@ function upsertCaption(lines: CaptionLine[], caption: Caption): CaptionLine[] {
   }
   const line: CaptionLine = {
     ...caption,
-    startedAt: existing?.startedAt ?? now,
+    shownAt: existing?.shownAt ?? now,
     expiresAt: now + (caption.isFinal ? FINAL_CAPTION_MS : LIVE_CAPTION_MS),
   };
   const speaker = [...rest.filter((l) => l.socketId === caption.socketId), line]
-    .sort((a, b) => a.startedAt - b.startedAt)
+    .sort((a, b) => a.shownAt - b.shownAt)
     .slice(-CAPTION_LINES_PER_SPEAKER);
-  return [...rest.filter((l) => l.socketId !== caption.socketId), ...speaker].sort(
-    (a, b) => a.startedAt - b.startedAt,
-  );
+  return [
+    ...rest.filter((l) => l.socketId !== caption.socketId),
+    ...speaker,
+  ].sort((a, b) => a.shownAt - b.shownAt);
 }
 
 // owns the whole call lifecycle: signaling socket, mediasoup device and transports,
@@ -48,6 +67,7 @@ export function useCall(room: Room, user: User) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [captions, setCaptions] = useState<CaptionLine[]>([]);
+  const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
@@ -144,6 +164,11 @@ export function useCall(room: Room, user: User) {
       setCaptions((old) => upsertCaption(old, caption));
     });
 
+    //a finished utterance for the meeting transcript
+    socket.on("transcript-line", (entry: TranscriptEntry) => {
+      setTranscript((old) => upsertTranscript(old, entry));
+    });
+
     socket.on("peer-joined", (peer: Peer) => {
       setPeers((old) => [...old, peer]);
     });
@@ -202,6 +227,13 @@ export function useCall(room: Room, user: User) {
       if (cancelled) return;
 
       setPeers(joined.peers);
+      //what was said before we joined; lines that arrived meanwhile are kept too
+      setTranscript((old) =>
+        ((joined.transcript as TranscriptEntry[] | undefined) ?? []).reduce(
+          upsertTranscript,
+          old,
+        ),
+      );
 
       // second load the device
       await device.load({
@@ -331,6 +363,7 @@ export function useCall(room: Room, user: User) {
     localStream,
     messages,
     captions,
+    transcript,
     sendChat,
   };
 }
