@@ -1,0 +1,11 @@
+# Netlify: build the Vite frontend. Set VITE_API_URL (backend HTTPS URL) in the Netlify site settings.
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+# single-page app: every route serves index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

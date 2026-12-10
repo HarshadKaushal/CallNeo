@@ -1,7 +1,16 @@
 import type { ValidationPipeOptions } from '@nestjs/common';
 
-// the frontend origin allowed by both the REST API and the socket gateway
-export const CORS_ORIGINS = ['http://localhost:3000'];
+// the frontend origins allowed by both the REST API and the socket gateway (CORS_ORIGINS, comma-separated).
+// a function, not a constant: the gateway decorator runs before ConfigModule has loaded .env
+export function corsOrigin(
+  origin: string | undefined,
+  callback: (err: Error | null, allow?: boolean) => void,
+) {
+  const allowed = (process.env.CORS_ORIGINS || 'http://localhost:3000')
+    .split(',')
+    .map((o) => o.trim());
+  callback(null, !origin || allowed.includes(origin));
+}
 
 // shared by the global REST pipe (main.ts) and the socket gateway
 export const validationPipeOptions: ValidationPipeOptions = {
