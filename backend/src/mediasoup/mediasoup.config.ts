@@ -26,7 +26,9 @@ export type RoomRouterAppData = {
   roomId: string;
 }
 
-export type TransportDirection = 'send' | 'recv';
+// 'captions' is the server-side PlainTransport that feeds one audio producer to the caption service
+export type TransportDirection = 'send' | 'recv' | 'captions';
+export type ClientTransportDirection = Exclude<TransportDirection, 'captions'>;
 
 export type PeerAppData = {
   roomId: string;

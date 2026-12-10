@@ -1,0 +1,10 @@
+{
+  "model": "apex",
+  "runtime": "ctranslate2 int8_float16, greedy",
+  "load_sec": 1.8,
+  "rtf": 0.163,
+  "vram_peak_mb": 1691,
+  "vram_base_mb": 415,
+  "vram_model_mb": 1276,
+  "clips": 160
+}

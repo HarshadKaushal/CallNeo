@@ -1,0 +1,8 @@
+{
+  "model": "nemotron35",
+  "runtime": "sherpa-onnx cpu 4 threads, greedy, int8",
+  "load_sec": 2.3,
+  "rtf": 0.267,
+  "vram_peak_mb": 0,
+  "clips": 160
+}
