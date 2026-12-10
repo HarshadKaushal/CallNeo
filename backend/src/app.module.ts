@@ -15,13 +15,19 @@ import { CaptionsModule } from './captions/captions.module.js';
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../.env'] }),
     SequelizeModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        dialect: 'postgres',
-        uri: config.getOrThrow<string>('DATABASE_URL'),
-        models: [User, Room, Participant],
-        synchronize: false, // migrations own the schema
-        logging: false,
-      }),
+      useFactory: (config: ConfigService) => {
+        const uri = config.getOrThrow<string>('DATABASE_URL');
+        // Neon (and other hosted Postgres) requires SSL; local Postgres does not.
+        const useSsl = /sslmode=require|neon\.tech/.test(uri);
+        return {
+          dialect: 'postgres' as const,
+          uri,
+          models: [User, Room, Participant],
+          synchronize: false, // migrations own the schema
+          logging: false,
+          dialectOptions: useSsl ? { ssl: { require: true, rejectUnauthorized: true } } : {},
+        };
+      },
     }),
     AuthModule, // auth lives here now
     RoomModule,

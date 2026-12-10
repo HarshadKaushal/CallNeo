@@ -60,6 +60,8 @@ Create a Postgres database, then copy `.env.example` to `.env` at the repo root 
 DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/callneo"
 ```
 
+To use Neon instead, set `DATABASE_URL` to the pooled Neon URL and `DATABASE_URL_UNPOOLED` to the direct URL (both with `?sslmode=require`). SSL is enabled automatically for those URLs, and `npm run migrate` uses the unpooled one. See `.env.example`.
+
 The Nest app also reads `backend/.env` if you keep env files next to the server.
 
 ### 2. Install and migrate
