@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import type { User } from '../lib/types'
 import { useAsyncAction } from '../hooks/useAsyncAction'
+import { Brand, ErrorAlert } from '../components/icons'
 
 type SignupProps = {
   onSuccess: (user: User) => void
@@ -33,61 +34,77 @@ export default function Signup({ onSuccess, onGoToLogin }: SignupProps) {
   }
 
   return (
-    <main className="page">
-      <h1>CallNeo</h1>
-      <p className="hint">Create an account</p>
+    <main className="auth-shell">
+      <section className="auth-card card">
+        <header className="auth-header">
+          <Brand />
+          <h1>Create your account</h1>
+          <p className="hint">Get set up in under a minute.</p>
+        </header>
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
-        <label>
-          name
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="alex"
-          />
-        </label>
+        <form
+          className="auth-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit()
+          }}
+        >
+          <label className="field">
+            Name
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Alex"
+              autoComplete="name"
+            />
+          </label>
 
-        <label>
-          Email
-          <input
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="alex@gmail.com"
-          />
-        </label>
+          <label className="field">
+            Email
+            <input
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="alex@gmail.com"
+              autoComplete="email"
+            />
+          </label>
 
-        <label>
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+          <label className="field">
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+            />
+          </label>
 
-        <label>
-          Confirm password
-          <input
-            type="password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-          />
-        </label>
+          <label className="field">
+            Confirm password
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              placeholder="Repeat your password"
+              autoComplete="new-password"
+            />
+          </label>
 
-        {message && <p className="error">{message}</p>}
+          {message && <ErrorAlert>{message}</ErrorAlert>}
 
-        <button type="submit" disabled={busy}>
-          Sign up
-        </button>
-      </form>
-      <button type="button" className="link" onClick={onGoToLogin}>
-        Have an account? Log in
-      </button>
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={busy}>
+            {busy ? 'Creating account…' : 'Sign up'}
+          </button>
+        </form>
+
+        <p className="auth-footer">
+          Have an account?{' '}
+          <button type="button" className="link" onClick={onGoToLogin}>
+            Log in
+          </button>
+        </p>
+      </section>
     </main>
   )
 }

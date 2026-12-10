@@ -1,0 +1,54 @@
+/* ---------- auth ---------- */
+
+.auth-shell {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 40px 16px;
+  background:
+    radial-gradient(1000px 500px at 10% -10%, var(--accent-soft), transparent 60%),
+    radial-gradient(800px 400px at 110% 110%, var(--accent-soft), transparent 60%),
+    var(--bg);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.auth-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auth-header .brand {
+  margin-bottom: 14px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-form .btn {
+  margin-top: 4px;
+}
+
+.auth-footer {
+  text-align: center;
+  font-size: 14px;
+  color: var(--text);
+}
+
+
+@media (max-width: 640px) {
+  .auth-card {
+    padding: 24px;
+  }
+}
