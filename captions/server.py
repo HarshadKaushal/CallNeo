@@ -21,6 +21,7 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from .engine import Engine
+from . import rtp_input
 from .rtp_input import RtpInput
 
 log = logging.getLogger("captions.server")
@@ -94,6 +95,7 @@ class Connection:
 
 
 async def main_async(a):
+    rtp_input.LISTEN_HOST = a.host  # receive RTP on the same address as the WebSocket
     engine = await asyncio.to_thread(Engine, a.threads, a.pause, a.max_utt, not a.no_apex, a.language)
 
     async def handler(ws):

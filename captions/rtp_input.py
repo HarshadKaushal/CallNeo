@@ -1,6 +1,6 @@
 """RTP (Opus) in, 16 kHz mono PCM out, one ffmpeg process per stream.
 
-    mediasoup PlainTransport ─► UDP 127.0.0.1:<port> (RTCP on port+1) ─► ffmpeg ─► s16le on stdout
+    mediasoup PlainTransport ─► UDP LISTEN_HOST:<port> (RTCP on port+1) ─► ffmpeg ─► s16le on stdout
                                                                            └─► reader thread ─► on_chunk(float32[1600])
 
 ffmpeg is started before the backend connects its transport, so it is already
@@ -26,11 +26,15 @@ log = logging.getLogger("captions.rtp")
 _lock = threading.Lock()
 _used: set[int] = set()
 
+# address ffmpeg receives RTP on; server.py sets it to its --host so a backend on
+# another machine (e.g. over Tailscale) can reach it
+LISTEN_HOST = "127.0.0.1"
+
 
 def _udp_free(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
-            s.bind(("127.0.0.1", port))
+            s.bind((LISTEN_HOST, port))
             return True
         except OSError:
             return False
@@ -119,9 +123,9 @@ def sdp_text(port: int, payload_type: int) -> str:
     return "\n".join(
         [
             "v=0",
-            "o=- 0 0 IN IP4 127.0.0.1",
+            f"o=- 0 0 IN IP4 {LISTEN_HOST}",
             "s=CallNeo captions",
-            "c=IN IP4 127.0.0.1",
+            f"c=IN IP4 {LISTEN_HOST}",
             "t=0 0",
             f"m=audio {port} RTP/AVP {payload_type}",
             f"a=rtpmap:{payload_type} opus/48000/2",
@@ -185,9 +189,10 @@ class RtpInput:
             target=self._stderr, name=f"ffmpeg-{stream_id[:8]}", daemon=True
         ).start()
         log.info(
-            "stream %s: ffmpeg pid %d listening on 127.0.0.1:%d (pt %d)",
+            "stream %s: ffmpeg pid %d listening on %s:%d (pt %d)",
             stream_id,
             self.proc.pid,
+            LISTEN_HOST,
             self.port,
             payload_type,
         )
